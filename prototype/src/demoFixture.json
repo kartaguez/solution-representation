@@ -1,0 +1,138 @@
+{
+  "schemaVersion": "1.2.0",
+  "metadata": {
+    "modelId": "clinical-rx-demo-v1-2",
+    "solutionName": "ClinicalRx Guard (Modèle témoin hors POCOMA)",
+    "summary": "Modèle synthétique du domaine médical prouvant que le navigateur expérimental n'embarque aucune donnée ni logique propre à POCOMA.",
+    "generatedAt": "2027-01-01T08:15:00+01:00",
+    "methodologyVersion": "1.2.0",
+    "subjectRepository": {
+      "name": "clinical-rx",
+      "gitRevision": "1234567890abcdef",
+      "readOnlyVerified": true
+    }
+  },
+  "nodes": [
+    {
+      "id": "WLD-ACT-physician",
+      "stratum": "L0_WORLD",
+      "kind": "WorldActor",
+      "title": "Médecin prescripteur",
+      "description": "Praticien habilité prescrivant une molécule à un patient hospitalisé.",
+      "epistemicStatus": "DECLARED",
+      "provenance": [{"sourceKind": "DOMAIN_CONTEXT", "path": "clinical-spec.md", "note": "Acteur clinique de référence."}]
+    },
+    {
+      "id": "PUR-safe-dosing",
+      "stratum": "L1_PURPOSE",
+      "kind": "Purpose",
+      "title": "Prévenir les surdosages sur 24h glissantes",
+      "description": "Éviter l'administration d'une dose cumulée toxique par plusieurs prescripteurs.",
+      "epistemicStatus": "DECLARED",
+      "provenance": [{"sourceKind": "NORMATIVE_SPEC", "path": "clinical-spec.md"}]
+    },
+    {
+      "id": "RSP-verify-daily-ceiling",
+      "stratum": "L2_RESPONSIBILITY",
+      "kind": "Responsibility",
+      "title": "Contrôler le plafond posologique journalier",
+      "description": "Refuser toute ordonnance portant le cumul 24h au-dessus du seuil moléculaire.",
+      "epistemicStatus": "DECLARED",
+      "satisfactionPosture": "VERIFIED_IN_SCOPE",
+      "provenance": [{"sourceKind": "NORMATIVE_SPEC", "path": "clinical-spec.md"}],
+      "attributes": {
+        "uncoveredResidual": ["Automédication prise par le patient hors établissement non connue du registre"]
+      }
+    },
+    {
+      "id": "REP-active-prescription-ledger",
+      "stratum": "L2_RESPONSIBILITY",
+      "kind": "InformationRepresentation",
+      "title": "Registre d'autorité des prescriptions actives",
+      "description": "Table SQL transactionnelle faisant foi des ordonnances validées.",
+      "epistemicStatus": "DECLARED",
+      "provenance": [{"sourceKind": "NORMATIVE_SPEC", "path": "clinical-spec.md"}],
+      "attributes": {
+        "representationStage": "AUTHORITATIVE_STATE",
+        "authorityPolicy": "Seul le registre SQL signé par un praticien authentifié fait foi."
+      }
+    },
+    {
+      "id": "GRT-no-24h-overdose",
+      "stratum": "L3_GUARANTEE",
+      "kind": "Guarantee",
+      "title": "Somme des doses admises sur 24h <= seuil maximal",
+      "description": "Invariant de non-dépassement posologique exact en microgrammes entiers.",
+      "epistemicStatus": "DECLARED",
+      "satisfactionPosture": "VERIFIED_IN_SCOPE",
+      "validityEnvelope": {
+        "scope": "Prescriptions saisies dans l'établissement hospitalier courant",
+        "preconditions": ["Poids patient à jour"],
+        "limits": ["Hors automédication externe"]
+      },
+      "provenance": [{"sourceKind": "NORMATIVE_SPEC", "path": "clinical-spec.md"}],
+      "attributes": {
+        "guaranteeCategory": "INVARIANT",
+        "guaranteeOrigin": "DOMAIN_PRIMARY",
+        "modality": "CONDITIONAL",
+        "violationCondition": "Somme 24h > plafond moléculaire dans le registre actif."
+      }
+    },
+    {
+      "id": "DSN-serializable-patient-lock",
+      "stratum": "L5_DESIGN",
+      "kind": "DesignConstruct",
+      "title": "Verrouillage pessimiste par dossier patient",
+      "description": "Sérialise les ajouts concurrents d'ordonnances sur un même patient.",
+      "epistemicStatus": "INFERRED",
+      "provenance": [{"sourceKind": "PRODUCTION_CODE", "path": "dosing.py"}]
+    },
+    {
+      "id": "IMP-dosing-guard",
+      "stratum": "L6_IMPLEMENTATION",
+      "kind": "ImplementationUnit",
+      "title": "Module dosing.py",
+      "description": "Implémentation de la garde posologique en microgrammes entiers.",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [{"sourceKind": "PRODUCTION_CODE", "path": "dosing.py", "workingTreeState": "COMMITTED_HEAD"}],
+      "attributes": {"unitType": "MODULE", "anchorRole": "CAUSAL_ANCHOR"}
+    },
+    {
+      "id": "EVD-test-concurrent-rx",
+      "stratum": "TRANSVERSE",
+      "kind": "Evidence",
+      "title": "Test d'intégration de double prescription concurrente",
+      "description": "Vérifie qu'un cumul concurrent de 60% + 50% rejette la seconde ordonnance.",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [{"sourceKind": "TEST_CODE", "path": "test_dosing.py"}],
+      "attributes": {
+        "evidenceKind": "INTEGRATION_TEST",
+        "falsifiedProperty": "Deux transactions concurrentes dépassant ensemble 100% du plafond réussissent.",
+        "harnessAssumptions": ["PostgreSQL local unique"],
+        "testedMechanismIds": ["DSN-serializable-patient-lock", "IMP-dosing-guard"]
+      }
+    }
+  ],
+  "relations": [
+    {"id": "REL-phys-pur", "predicate": "motivates", "source": "WLD-ACT-physician", "target": "PUR-safe-dosing", "epistemicStatus": "DECLARED", "provenance": [{"sourceKind": "NORMATIVE_SPEC", "path": "clinical-spec.md"}]},
+    {"id": "REL-pur-rsp", "predicate": "motivates", "source": "PUR-safe-dosing", "target": "RSP-verify-daily-ceiling", "epistemicStatus": "DECLARED", "provenance": [{"sourceKind": "NORMATIVE_SPEC", "path": "clinical-spec.md"}]},
+    {"id": "REL-rsp-rep", "predicate": "stewards", "source": "RSP-verify-daily-ceiling", "target": "REP-active-prescription-ledger", "epistemicStatus": "DECLARED", "provenance": [{"sourceKind": "NORMATIVE_SPEC", "path": "clinical-spec.md"}]},
+    {"id": "REL-rsp-grt", "predicate": "requires", "source": "RSP-verify-daily-ceiling", "target": "GRT-no-24h-overdose", "epistemicStatus": "DECLARED", "provenance": [{"sourceKind": "NORMATIVE_SPEC", "path": "clinical-spec.md"}]},
+    {"id": "REL-dsn-grt", "predicate": "guarantees", "source": "DSN-serializable-patient-lock", "target": "GRT-no-24h-overdose", "causalRole": "CONSTITUTIVE_NECESSARY", "epistemicStatus": "INFERRED", "provenance": [{"sourceKind": "PRODUCTION_CODE", "path": "dosing.py"}]},
+    {"id": "REL-imp-dsn", "predicate": "implements", "source": "IMP-dosing-guard", "target": "DSN-serializable-patient-lock", "epistemicStatus": "OBSERVED_EXECUTABLE", "provenance": [{"sourceKind": "PRODUCTION_CODE", "path": "dosing.py"}]},
+    {"id": "REL-evd-grt", "predicate": "verifies", "source": "EVD-test-concurrent-rx", "target": "GRT-no-24h-overdose", "epistemicStatus": "OBSERVED_EXECUTABLE", "provenance": [{"sourceKind": "TEST_CODE", "path": "test_dosing.py"}]}
+  ],
+  "scenarios": [
+    {
+      "id": "SCN-concurrent-dosing-rejection",
+      "title": "Rejet de double prescription concurrente",
+      "description": "Deux médecins prescrivent simultanément sur le même dossier patient.",
+      "scenarioKind": "ASYNC_RACE",
+      "involvedNodeIds": ["WLD-ACT-physician", "REP-active-prescription-ledger", "GRT-no-24h-overdose", "IMP-dosing-guard"],
+      "steps": [
+        {"stepNumber": 1, "actorOrComponent": "Médecin A", "nodeId": "WLD-ACT-physician", "action": "Prescrit 60% du plafond 24h", "observedOutcome": "Verrou patient acquis, prescription enregistrée", "representationId": "REP-active-prescription-ledger"},
+        {"stepNumber": 2, "actorOrComponent": "Médecin B", "nodeId": "IMP-dosing-guard", "action": "Prescrit concurremment 50%", "observedOutcome": "Rejeté après sérialisation (110% > 100%)", "guaranteeAtStakeId": "GRT-no-24h-overdose"}
+      ]
+    }
+  ]
+}

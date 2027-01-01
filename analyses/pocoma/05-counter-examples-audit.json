@@ -1,0 +1,127 @@
+{
+  "agentId": "05-counter-example-hunter",
+  "generatedAt": "2026-12-31T22:22:00+01:00",
+  "subjectRevision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e (+ S1-00 local overlay)",
+  "challenges": [
+    {
+      "id": "CE-01",
+      "axis": "TEMPORAL_AND_CONCURRENCY",
+      "title": "Faux négatif HTTP 404 (au lieu de 503 NotReady) après CommandResult=CHANGED sur création de Pot ou adhésion par invitation",
+      "challengedConcept": "Cohérence causale inter-projections entre critical-read-worker (CommandResult) et pot-read-worker (PotVersion / PotVisibility / PotBalance)",
+      "attackScenario": "1) Alice soumet CreatePot (ou Charlie soumet AcceptInvitation menant à la version V). 2) critical-read-worker matérialise CommandResult(CHANGED, version=V). 3) Le client interroge immédiatement GET /api/v3/pots/{potId}?minVersion=V pendant que pot-read-worker est encore à W < V (ou absent pour V=1).",
+      "codeInspectionEvidence": [
+        {
+          "path": "app/engine-read-pot/src/main/java/com/kartaguez/pocoma/engine/read/pot/ReadPot.java",
+          "startLine": 43,
+          "endLine": 78,
+          "finding": "À la ligne 48, si currentVersion(pot) est vide (cas CreatePot non encore projeté), ReadPot retourne NotFound (HTTP 404). Aux lignes 71-74, ReadPot filtre authorizedUserIds().contains(user) sur la version courante W AVANT de tester if (version < minimum) return new NotReady<>() (HTTP 503). Pour Charlie rattaché à V > W, authorizedUserIds() à W ne le contient pas encore : ReadPot renvoie donc 404 au lieu de 503."
+        },
+        {
+          "path": "docs/guides/queries.md",
+          "startLine": 18,
+          "endLine": 21,
+          "finding": "Contradiction inverse dans la doc utilisateur : queries.md et api.md:37 affirment que minVersion renvoie toujours 404 tant que V n'est pas atteinte, alors que pour un membre DÉJÀ autorisé à W < V, ReadPot.java:74 renvoie bien 503 NotReady conformément à SPEC-04 §10."
+        }
+      ],
+      "verdict": "RESIDUAL_DEFEATER",
+      "requiredModelAdjustment": "Qualifier la fraîcheur inter-projections en PARTIALLY_SUPPORTED / CONDITIONAL, enregistrer la contradiction active T3 (SPEC-04 503 vs guides 404) et documenter l'asymétrie 404 (nouveau pot / nouvel actionnaire) vs 503 (membre préexistant) dans validityEnvelope.residualDefeaters."
+    },
+    {
+      "id": "CE-02",
+      "axis": "TEMPORAL_AND_CONCURRENCY",
+      "title": "Pause GC d'un worker après vérification du bail mais avant COMMIT SQL final (Split-Brain sur effets)",
+      "challengedConcept": "Exclusivité d'écriture d'effets sous expiration de bail (Fencing SQL)",
+      "attackScenario": "Le worker A appelle protectFinal() à t = 59,99 s (juste avant l'expiration du claim de 60 s), subit une pause GC de 15 s pendant laquelle son claim expire et le worker B tente un takeover, puis A reprend et exécute COMMIT.",
+      "codeInspectionEvidence": [
+        {
+          "path": "app/infra-postgres-core/src/main/java/com/kartaguez/pocoma/infra/postgres/core/consumption/JdbcConsumptionSlotStore.java",
+          "startLine": 293,
+          "endLine": 336,
+          "finding": "protectFinal() acquiert d'abord SELECT ... FROM consumption_slot ... FOR UPDATE dans la même transaction physique PostgreSQL que l'écriture des effets et deleteProtected(), puis évalue SELECT clock_timestamp() dans un second énoncé SQL après acquisition du verrou. Tant que A n'a pas commis ni rollbacké, le verrou ligne exclusif PostgreSQL empêche tout autre worker (lockKeys FOR UPDATE SKIP LOCKED aux lignes 56-62, ou tout UPDATE concurrent) de reprendre le slot."
+        }
+      ],
+      "verdict": "ELIMINATED",
+      "requiredModelAdjustment": "Maintenir le fencing d'exécution en VERIFIED_IN_SCOPE sous l'hypothèse explicite (ASM) que consumption_slot et les tables d'effets résident dans la même transaction physique d'une instance PostgreSQL unique (vrai pour pocoma_write côté COMMAND et pour pocoma_read côté MATERIALIZE)."
+    },
+    {
+      "id": "CE-03",
+      "axis": "HARNESS_AND_PROOF_GAP",
+      "title": "Preuve unitaire tautologique sur l'isolation des pannes Wakeup NATS à l'admission HTTP",
+      "challengedConcept": "Preuve de l'isolation post-COMMIT entre panne Core NATS et réponse HTTP 202 Accepted",
+      "attackScenario": "Supprimer accidentellement le bloc try/catch entourant admissionWakeupPublisher.publishForId(...) dans AdmissionHttpConfiguration.commandAdmission / identityAdmission.",
+      "codeInspectionEvidence": [
+        {
+          "path": "app/compose-web-write-postgres/src/main/java/com/kartaguez/pocoma/compose/web/write/AdmissionHttpConfiguration.java",
+          "startLine": 298,
+          "endLine": 333,
+          "finding": "Le code de production contient bien le try/catch(Throwable ignored) post-admit."
+        },
+        {
+          "path": "app/compose-web-write-postgres/src/test/java/com/kartaguez/pocoma/compose/web/write/AdmissionWakeupIsolationTest.java",
+          "startLine": 41,
+          "endLine": 52,
+          "finding": "Le test unitaire dédié n'invoque ni commandAdmission() ni identityAdmission() : il construit une lambda locale contenant son propre try/catch dans le corps du test. La suppression du try/catch de production ne ferait pas échouer ce test."
+        }
+      ],
+      "verdict": "RESIDUAL_DEFEATER",
+      "requiredModelAdjustment": "Rattacher un EpistemicFinding UNVERIFIED_OR_UNDERTESTED_PROPERTY sur la preuve unitaire d'isolation Wakeup à l'admission (seuls les tests d'intégration broker-down couvrent indirectement le chemin réel)."
+    },
+    {
+      "id": "CE-04",
+      "axis": "ALGEBRAIC_AND_RESOURCE_BOUND",
+      "title": "Croissance exponentielle des dénominateurs rationnels irréductibles face au budget mémoire fixe de lecture HTTP",
+      "challengedConcept": "Compatibilité entre précision rationnelle arbitraire sans limite (Fraction) et disponibilité de lecture bornée (ReadPot.fits)",
+      "attackScenario": "Dans un Pot de longue durée, modifier le poids total actif à travers une séquence de nombres premiers distincts (101, 103, 107, ...) au fil des dépenses : le PPCM des dénominateurs exacts dans PotBalance croît multiplicativement (∏ p_i), bien que chaque entrée individuelle à l'admission ait <= 1024 chiffres (rational-digits=1024).",
+      "codeInspectionEvidence": [
+        {
+          "path": "app/domain-pot/src/main/java/com/kartaguez/pocoma/domain/pot/value/Fraction.java",
+          "startLine": 7,
+          "endLine": 40,
+          "finding": "Fraction n'impose aucun plafond de taille sur BigInteger numerator/denominator ('Exact canonical rational; no storage or presentation precision limit')."
+        },
+        {
+          "path": "app/engine-read-pot/src/main/java/com/kartaguez/pocoma/engine/read/pot/ReadPot.java",
+          "startLine": 286,
+          "endLine": 352,
+          "finding": "ReadPot.fits() facture 6 octets par caractère décimal de numerator.toString() et denominator.toString() sur limits.responseBudget(), renvoyant Unavailable si le budget est dépassé. En parallèle, http-read déploie Q=8 sous -Xmx512m alors que ReadQuotaPostgresTest n'a certifié la mémoire qu'à Q=2."
+        }
+      ],
+      "verdict": "RESIDUAL_DEFEATER",
+      "requiredModelAdjustment": "Documenter la tension structurelle entre exactitude rationnelle non bornée et budget de sérialisation borné + l'écart de preuve Q=2 vs Q=8."
+    },
+    {
+      "id": "CE-05",
+      "axis": "SEMIOTIC_AND_AUTHORITY",
+      "title": "Modification/suppression unilatérale de la dépense d'autrui, rétroactivité du defaultWeight et absence de devise/remboursement",
+      "challengedConcept": "Fidélité des positions comptables au monde extérieur et clôture du cycle de remboursement",
+      "attackScenario": "1) Alice avance réellement 300 EUR ; Bob (autre membre actif du Pot) modifie ou supprime la dépense d'Alice, ou change le defaultWeight d'un participant (recalculant rétroactivement les dépenses antérieures sans poids spécifique à la version V+1). 2) Les participants veulent obtenir des virements en centimes d'euro pour solder des soldes rationnels 100/3.",
+      "codeInspectionEvidence": [
+        {
+          "path": "docs/v3/SPEC-01_Pot_Domain.md",
+          "startLine": 1,
+          "endLine": 120,
+          "finding": "Tout membre actif lié à un Shareholder peut muter toute dépense du Pot ; aucune notion de devise ni d'approbation par le payeur ; aucune opération de proposition ou d'enregistrement de remboursement n'existe dans les 43 modules."
+        }
+      ],
+      "verdict": "REFUTES_CLAIM",
+      "requiredModelAdjustment": "Réfuter/marquer absente la responsabilité T0 de proposition de remboursement (GUARANTEE_WITHOUT_MECHANISM) et inscrire explicitement dans RSP-accounting-positions.uncoveredResidual : (a) vérité du paiement réel, (b) gouvernance contradictoire des modifications entre membres, (c) unicité de devise implicite, (d) arrondi monétaire et règlement."
+    },
+    {
+      "id": "CE-06",
+      "axis": "IDENTITY_AND_LIVENESS",
+      "title": "Épuisement silencieux des 4 permis d'admission HTTP sur commits SQL UNKNOWN + oracle inter-utilisateurs S1-00 + accès post-Unlink aux secrets d'invitation",
+      "challengedConcept": "Disponibilité d'admission HTTP, confidentialité inter-locataires et révocation effective après Unlink",
+      "attackScenario": "1) Quatre timeouts réseau surviennent pendant le COMMIT d'admission sans que pg_stat_activity ne confirme la fin en 4s : les 4 permis d'AdmissionTransport sont brûlés définitivement tandis que /actuator/health/readiness reste UP. 2) Avec S1-00, un utilisateur B soumet une Idempotency-Key prédictible déjà utilisée par A et reçoit 409 IDEMPOTENCY_CONFLICT (oracle inter-utilisateurs, contredisant guides/commands.md:16). 3) Après Unlink, l'EUI déliée appelle GET /api/v3/invitations/by-creation-request/{id} sans BindingToken et déchiffre encore le secret d'invitation actif.",
+      "codeInspectionEvidence": [
+        {
+          "path": "app/compose-web-write-postgres/src/main/java/com/kartaguez/pocoma/compose/web/write/AdmissionHttpConfiguration.java",
+          "startLine": 195,
+          "endLine": 236,
+          "finding": "Pool Hikari borné à capacity (4 en T1A) + HmacAdmissionProtection global."
+        }
+      ],
+      "verdict": "RESIDUAL_DEFEATER",
+      "requiredModelAdjustment": "Créer les ThreatOrFailureMode et EpistemicFinding dédiés sur la disponibilité d'admission, la contradiction S1-00 vs commands.md et la persistance d'accès aux secrets d'invitation après Unlink."
+    }
+  ]
+}

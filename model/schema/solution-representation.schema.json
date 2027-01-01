@@ -1,0 +1,737 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://solution-representation.local/schema/srm-v1.2.schema.json",
+  "title": "Solution Representation Metamodel (SRM v1.2)",
+  "description": "UI-independent, domain-agnostic knowledge graph format with explicit conjunction semantics, executable vs normative epistemic distinction, L6 anchor hierarchy, Git overlay tracking, and multi-step causal scenarios.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "metadata",
+    "nodes",
+    "relations"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "const": "1.2.0"
+    },
+    "metadata": {
+      "$ref": "#/$defs/ModelMetadata"
+    },
+    "nodes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/Node"
+      }
+    },
+    "relations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Relation"
+      }
+    },
+    "scenarios": {
+      "type": "array",
+      "description": "Optional multi-step causal interaction scenarios crossing representations and workers (SRM v1.2).",
+      "items": {
+        "$ref": "#/$defs/CausalScenario"
+      }
+    },
+    "conventions": {
+      "type": "array",
+      "description": "Explicit or implicit architectural choices, engineering idioms, and evolution rules ('esprit du code') that any future change must respect.",
+      "items": {
+        "$ref": "#/$defs/EngineeringConvention"
+      }
+    }
+  },
+  "$defs": {
+    "EpistemicStatus": {
+      "type": "string",
+      "enum": [
+        "DECLARED",
+        "OBSERVED_EXECUTABLE",
+        "INFERRED",
+        "HYPOTHETICAL",
+        "UNKNOWN",
+        "CONTRADICTED"
+      ]
+    },
+    "SatisfactionPosture": {
+      "type": "string",
+      "enum": [
+        "UNASSESSED",
+        "PARTIALLY_SUPPORTED",
+        "VERIFIED_IN_SCOPE",
+        "REFUTED"
+      ]
+    },
+    "CausalRole": {
+      "type": "string",
+      "enum": [
+        "CONSTITUTIVE_NECESSARY",
+        "ACCELERATING_OPTIMIZATION",
+        "DEFENSIVE_REDUNDANT"
+      ]
+    },
+    "Stratum": {
+      "type": "string",
+      "enum": [
+        "L0_WORLD",
+        "L1_PURPOSE",
+        "L2_RESPONSIBILITY",
+        "L3_GUARANTEE",
+        "L4_CAPABILITY",
+        "L5_DESIGN",
+        "L6_IMPLEMENTATION",
+        "TRANSVERSE"
+      ]
+    },
+    "NodeKind": {
+      "type": "string",
+      "enum": [
+        "WorldActor",
+        "WorldArtifactOrPhenomenon",
+        "WorldConvention",
+        "Purpose",
+        "Responsibility",
+        "InformationRepresentation",
+        "Guarantee",
+        "Capability",
+        "DesignConstruct",
+        "DesignDecision",
+        "ImplementationUnit",
+        "Evidence",
+        "Assumption",
+        "ThreatOrFailureMode",
+        "EpistemicFinding"
+      ]
+    },
+    "RelationPredicate": {
+      "type": "string",
+      "enum": [
+        "represents",
+        "derivesFromAuthority",
+        "motivates",
+        "assumesResponsibilityFor",
+        "stewards",
+        "requires",
+        "guarantees",
+        "decomposesInto",
+        "contributesTo",
+        "implements",
+        "dependsOn",
+        "inducesGuarantee",
+        "constrainsGuarantee",
+        "introducesThreat",
+        "mitigates",
+        "threatens",
+        "conditions",
+        "verifies",
+        "supports",
+        "contradicts",
+        "highlightsFinding"
+      ]
+    },
+    "ModelMetadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "modelId",
+        "solutionName",
+        "generatedAt",
+        "subjectRepository",
+        "methodologyVersion"
+      ],
+      "properties": {
+        "modelId": {
+          "type": "string",
+          "minLength": 3
+        },
+        "solutionName": {
+          "type": "string",
+          "minLength": 1
+        },
+        "summary": {
+          "type": "string"
+        },
+        "generatedAt": {
+          "type": "string"
+        },
+        "methodologyVersion": {
+          "type": "string"
+        },
+        "subjectRepository": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "gitRevision",
+            "readOnlyVerified"
+          ],
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "remoteUrl": {
+              "type": "string"
+            },
+            "localPath": {
+              "type": "string"
+            },
+            "gitRevision": {
+              "type": "string",
+              "minLength": 7
+            },
+            "workingTreeOverlay": {
+              "type": "string",
+              "description": "Description of any pre-existing uncommitted local overlay present on disk when frozen."
+            },
+            "integritySha256": {
+              "type": "string",
+              "description": "SHA-256 fingerprint of HEAD + git status + git diff verifying zero mutation."
+            },
+            "branchOrTag": {
+              "type": "string"
+            },
+            "readOnlyVerified": {
+              "type": "boolean"
+            }
+          }
+        },
+        "focusAreas": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "ProvenanceRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sourceKind"
+      ],
+      "properties": {
+        "sourceKind": {
+          "type": "string",
+          "enum": [
+            "DOMAIN_CONTEXT",
+            "NORMATIVE_SPEC",
+            "ARCHITECTURE_DOC",
+            "PRODUCTION_CODE",
+            "SQL_MIGRATION_OR_SCHEMA",
+            "RUNTIME_CONFIG",
+            "TEST_CODE",
+            "QUALIFICATION_REPORT",
+            "DEBT_REGISTER",
+            "ANALYST_DEDUCTION"
+          ]
+        },
+        "repository": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string"
+        },
+        "startLine": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "endLine": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "symbol": {
+          "type": "string"
+        },
+        "workingTreeState": {
+          "type": "string",
+          "enum": [
+            "COMMITTED_HEAD",
+            "UNCOMMITTED_OVERLAY"
+          ]
+        },
+        "note": {
+          "type": "string"
+        }
+      }
+    },
+    "ValidityEnvelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scope",
+        "preconditions",
+        "limits"
+      ],
+      "properties": {
+        "scope": {
+          "type": "string",
+          "minLength": 1
+        },
+        "preconditions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "limits": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "residualDefeaters": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "Node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "stratum",
+        "kind",
+        "title",
+        "description",
+        "epistemicStatus",
+        "provenance"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}(-[A-Z0-9]+)*-[a-z0-9-]+$"
+        },
+        "stratum": {
+          "$ref": "#/$defs/Stratum"
+        },
+        "kind": {
+          "$ref": "#/$defs/NodeKind"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1
+        },
+        "domainTags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "epistemicStatus": {
+          "$ref": "#/$defs/EpistemicStatus"
+        },
+        "discoveryOrigin": {
+          "type": "string",
+          "enum": [
+            "TOP_DOWN",
+            "BOTTOM_UP",
+            "EVIDENCE_AUDIT",
+            "CONFRONTATION_SYNTHESIS"
+          ]
+        },
+        "provenance": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          }
+        },
+        "satisfactionPosture": {
+          "$ref": "#/$defs/SatisfactionPosture"
+        },
+        "validityEnvelope": {
+          "$ref": "#/$defs/ValidityEnvelope"
+        },
+        "attributes": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "coverageSummary": {
+              "type": "string",
+              "description": "Synthesis of what the conjunction of attached Guarantees covers for this Responsibility."
+            },
+            "uncoveredResidual": {
+              "type": "array",
+              "description": "Explicit aspects of a Responsibility left uncovered by its attached Guarantees (INV-CONJ-1).",
+              "items": {
+                "type": "string"
+              }
+            },
+            "representationStage": {
+              "type": "string",
+              "enum": [
+                "ACQUISITION_ACT",
+                "AUTHORITATIVE_STATE",
+                "DERIVED_PROJECTION"
+              ]
+            },
+            "authorityPolicy": {
+              "type": "string"
+            },
+            "fidelityObligations": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "freshnessRegime": {
+              "type": "string"
+            },
+            "guaranteeCategory": {
+              "type": "string",
+              "enum": [
+                "INVARIANT",
+                "CONSISTENCY",
+                "INTEGRITY",
+                "AUTHORIZATION",
+                "AUTHENTICATION",
+                "PRIVACY",
+                "AVAILABILITY",
+                "FRESHNESS_LIVENESS",
+                "PERFORMANCE",
+                "IDEMPOTENCY",
+                "RECOVERY_FENCING"
+              ]
+            },
+            "guaranteeOrigin": {
+              "type": "string",
+              "enum": [
+                "DOMAIN_PRIMARY",
+                "ARCHITECTURAL_DERIVED"
+              ]
+            },
+            "modality": {
+              "type": "string",
+              "enum": [
+                "ABSOLUTE_IN_SCOPE",
+                "CONDITIONAL",
+                "BEST_EFFORT"
+              ]
+            },
+            "violationCondition": {
+              "type": "string",
+              "description": "Explicit observable state or execution trace that falsifies this Guarantee (INV-CONJ-2)."
+            },
+            "subjectIds": {
+              "type": "array",
+              "description": "InformationRepresentation or Capability IDs governed by this Guarantee.",
+              "items": {
+                "type": "string"
+              }
+            },
+            "alternativesConsidered": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "tradeoffs": {
+              "type": "string"
+            },
+            "unitType": {
+              "type": "string",
+              "enum": [
+                "MODULE",
+                "RUNTIME_CONTAINER",
+                "PACKAGE",
+                "CLASS_OR_TYPE",
+                "FUNCTION_OR_METHOD",
+                "SQL_SCHEMA_OR_TABLE",
+                "SQL_CONSTRAINT_OR_INDEX",
+                "CONFIG_OR_TOPIC",
+                "SCRIPT_OR_CLI"
+              ]
+            },
+            "anchorRole": {
+              "type": "string",
+              "enum": [
+                "CAUSAL_ANCHOR",
+                "STRUCTURAL_CONTAINER"
+              ]
+            },
+            "evidenceKind": {
+              "type": "string",
+              "enum": [
+                "UNIT_TEST",
+                "INTEGRATION_TEST",
+                "ARCHITECTURE_TEST",
+                "E2E_SCENARIO",
+                "TYPE_OR_SQL_CONSTRAINT",
+                "BENCHMARK_OR_QUALIFICATION_DOSSIER",
+                "RUNTIME_METRIC_OR_GUARD"
+              ]
+            },
+            "falsifiedProperty": {
+              "type": "string"
+            },
+            "harnessAssumptions": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "testedMechanismIds": {
+              "type": "array",
+              "description": "Specific Capability, DesignConstruct, or ImplementationUnit IDs exercised by this Evidence (INV-CONJ-4).",
+              "items": {
+                "type": "string"
+              }
+            },
+            "eliminatedThreatIds": {
+              "type": "array",
+              "description": "Specific ThreatOrFailureMode IDs directly tested/eliminated by this Evidence.",
+              "items": {
+                "type": "string"
+              }
+            },
+            "residualGapVsEnvelope": {
+              "type": "string",
+              "description": "Explicit gap between this evidence's harness assumptions and the target guarantee's validity envelope."
+            },
+            "explicitness": {
+              "type": "string",
+              "enum": [
+                "EXPLICIT",
+                "IMPLICIT"
+              ]
+            },
+            "findingType": {
+              "type": "string",
+              "enum": [
+                "RESPONSIBILITY_WITHOUT_GUARANTEE",
+                "GUARANTEE_WITHOUT_MECHANISM",
+                "ORPHAN_MECHANISM",
+                "UNVERIFIED_OR_UNDERTESTED_PROPERTY",
+                "SCOPE_MISMATCH",
+                "IMPLICIT_ASSUMPTION_EXPOSED",
+                "ACTIVE_CONTRADICTION",
+                "KNOWLEDGE_GAP_UNKNOWN"
+              ]
+            },
+            "severity": {
+              "type": "string",
+              "enum": [
+                "CRITICAL",
+                "HIGH",
+                "MEDIUM",
+                "LOW"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "Relation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "predicate",
+        "source",
+        "target",
+        "epistemicStatus",
+        "provenance"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^REL-[a-z0-9-]+$"
+        },
+        "predicate": {
+          "$ref": "#/$defs/RelationPredicate"
+        },
+        "source": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        },
+        "causalRole": {
+          "$ref": "#/$defs/CausalRole"
+        },
+        "rationale": {
+          "type": "string"
+        },
+        "epistemicStatus": {
+          "$ref": "#/$defs/EpistemicStatus"
+        },
+        "provenance": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ProvenanceRef"
+          }
+        }
+      }
+    },
+    "CausalScenario": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "description",
+        "scenarioKind",
+        "involvedNodeIds",
+        "steps"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^SCN-[a-z0-9-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1
+        },
+        "scenarioKind": {
+          "type": "string",
+          "enum": [
+            "NOMINAL_FLOW",
+            "ASYNC_RACE",
+            "FAILURE_OR_DEGRADED",
+            "SECURITY_BOUNDARY"
+          ]
+        },
+        "involvedNodeIds": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        },
+        "steps": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "stepNumber",
+              "actorOrComponent",
+              "action",
+              "observedOutcome"
+            ],
+            "properties": {
+              "stepNumber": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "actorOrComponent": {
+                "type": "string"
+              },
+              "nodeId": {
+                "type": "string"
+              },
+              "action": {
+                "type": "string"
+              },
+              "observedOutcome": {
+                "type": "string"
+              },
+              "representationId": {
+                "type": "string"
+              },
+              "guaranteeAtStakeId": {
+                "type": "string"
+              },
+              "anomalyFlag": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
+    "EngineeringConvention": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "category",
+        "enforcementStatus",
+        "rule",
+        "rationale",
+        "doExamples",
+        "dontExamples",
+        "relatedNodeIds",
+        "provenance"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^CNV-[a-z0-9-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "ARCHITECTURE_BOUNDARY",
+            "DOMAIN_MATH_AND_TYPES",
+            "PERSISTENCE_AND_TX",
+            "CONCURRENCY_AND_ASYNC",
+            "SECURITY_AND_PRIVACY",
+            "VERIFICATION_AND_TESTS",
+            "RUNTIME_AND_CONFIG"
+          ]
+        },
+        "enforcementStatus": {
+          "type": "string",
+          "enum": [
+            "EXPLICIT_ENFORCED_BY_TEST",
+            "EXPLICIT_IN_SPEC",
+            "IMPLICIT_CODE_IDIOM"
+          ]
+        },
+        "rule": {
+          "type": "string"
+        },
+        "rationale": {
+          "type": "string"
+        },
+        "appliesToScopes": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "doExamples": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "dontExamples": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "relatedNodeIds": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "provenance": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ProvenanceRef" }
+        }
+      }
+    }
+  }
+}

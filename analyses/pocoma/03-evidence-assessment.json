@@ -1,0 +1,2449 @@
+{
+  "agentId": "03-evidence-assessor",
+  "capturedAt": "2026-12-31T20:53:00Z",
+  "schemaVersion": "1.1.0",
+  "subjectRepository": {
+    "name": "pocoma",
+    "localPath": "/Users/julien.guezennec/Dev/projects/pocoma",
+    "gitRevision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+    "workingTreeOverlay": "22 uncommitted modified files + untracked docs/v3/S1-00_Global_Intent_Uniqueness_Report.md implementing S1-00 global intent uniqueness",
+    "readOnlyPolicy": "STRICT_READ_ONLY_STATIC_ANALYSIS"
+  },
+  "nodes": [
+    {
+      "id": "EVD-UNIT-pot-balance-calculator",
+      "stratum": "TRANSVERSE",
+      "kind": "Evidence",
+      "title": "Preuve unitaire du calcul exact des positions comptables rationnelles (PotBalanceCalculatorTest)",
+      "description": "Suite JUnit pure vérifiant le calculateur de soldes PotBalanceCalculator sur arithmétique rationnelle arbitraire BigInteger (Fraction), conservation stricte à somme nulle, poids par défaut vs surcharges spécifiques par dépense, recalcul rétroactif lors d'un changement de poids par défaut, invariance par permutation de jusqu'à 2 000 dépenses sur 100 participants contre un oracle rationnel indépendant (record R), suppression logique de dépenses/participants/pot et rejet fail-closed des faits incohérents.",
+      "domainTags": [
+        "pot-accounting",
+        "rational-arithmetic",
+        "zero-sum-invariant"
+      ],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/domain-pot/src/test/java/com/kartaguez/pocoma/domain/pot/PotBalanceCalculatorTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 23,
+          "endLine": 385,
+          "symbol": "PotBalanceCalculatorTest",
+          "note": "6 méthodes d01..d06 avec oracle rationnel indépendant R(BigInteger n, BigInteger d) et vérification systématique somme == 0/1."
+        }
+      ],
+      "attributes": {
+        "evidenceKind": "UNIT_TEST",
+        "falsifiedProperty": "Toute perte de précision flottante/entière 64 bits (numérateurs > 2^63, 10^35+39), violation de conservation à somme nulle, prise en compte d'une dépense supprimée, absence de solde 0/1 pour un participant supprimé, sensibilité à l'ordre des dépenses ou acceptation de poids <= 0 / montants négatifs / versions mixtes ferait échouer d01..d06.",
+        "harnessAssumptions": [
+          "Exécution purement en mémoire mono-thread sur états PotFinancialState synthétiques pré-assemblés.",
+          "Aucune lecture SQL bitemporelle, aucun codec binaire/JSON ni limite de taille de réponse HTTP (4 Mio).",
+          "Corpus généré borné à 3 tailles fixes (3/2, 20/100, 100/2000) avec graine fixe (seed=731)."
+        ],
+        "testedTargets": [
+          "com.kartaguez.pocoma.domain.pot.PotBalanceCalculator",
+          "com.kartaguez.pocoma.domain.pot.value.Fraction",
+          "com.kartaguez.pocoma.domain.pot.PotFinancialState"
+        ],
+        "eliminatedThreatIds": [],
+        "residualGapVsEnvelope": "Ne prouve ni la fidélité de reconstruction SQL de PotFinancialState depuis les intervalles bitemporels WRITE, ni la tenue mémoire/latence au-delà de 100 participants / 2 000 dépenses ou lorsque la croissance des dénominateurs PPCM dépasse les bornes transport/stockage (1024 chiffres à l'admission)."
+      }
+    },
+    {
+      "id": "EVD-UNIT-pot-transitions-invariants",
+      "stratum": "TRANSVERSE",
+      "kind": "Evidence",
+      "title": "Preuve unitaire des transitions métier, versions et droits du domaine Pot (PotTransitionsTest)",
+      "description": "Suite JUnit pure couvrant PotTransitions, ShareholderTransitions et ExpenseTransitions : immutabilité des enveloppes Versioned, progression monotone expectedPotVersion -> expected+1, priorité de l'obsolescence (OBSOLETE) sur l'égalité no-op (Unchanged), lots atomiques invariants par permutation sur les poids, droits créateur vs membre rattaché (FORBIDDEN), précondition d'absence exhaustive de référence active avant suppression d'un participant (REFERENCED) et refus de débordement Long.MAX_VALUE.",
+      "domainTags": [
+        "pot-domain",
+        "optimistic-concurrency",
+        "authorization",
+        "referential-integrity"
+      ],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/domain-pot/src/test/java/com/kartaguez/pocoma/domain/pot/PotTransitionsTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 29,
+          "endLine": 248,
+          "symbol": "PotTransitionsTest",
+          "note": "14 méthodes l1a01..l1a14 sur les transitions pures Pot/Shareholder/Expense et rationnels intrinsèques."
+        }
+      ],
+      "attributes": {
+        "evidenceKind": "UNIT_TEST",
+        "falsifiedProperty": "Une mutation produisant une version candidate != expected+1, masquant une collision OBSOLETE derrière un Unchanged lors d'un retour à l'ancienne valeur, autorisant un non-créateur à supprimer un Pot/Shareholder, supprimant un Shareholder référencé (ActiveShareholderUsage) ou bouclant silencieusement à Long.MAX_VALUE ferait échouer l1a01..l1a14.",
+        "harnessAssumptions": [
+          "Faits d'entrée (PotFacts, AuthorizationFacts, ActiveShareholderUsage, ShareholderReference) fournis directement en mémoire par le test.",
+          "Aucune concurrence réelle ni transaction PostgreSQL ; suppose que l'adaptateur SQL calcule exactement ActiveShareholderUsage sans course d'insertion."
+        ],
+        "testedTargets": [
+          "com.kartaguez.pocoma.domain.pot.PotTransitions",
+          "com.kartaguez.pocoma.domain.pot.ShareholderTransitions",
+          "com.kartaguez.pocoma.domain.pot.ExpenseTransitions"
+        ],
+        "eliminatedThreatIds": [],
+        "residualGapVsEnvelope": "Ne vérifie pas que la requête SQL calculant ActiveShareholderUsage ou chargeant les composantes ouvertes verrouille correctement la révision du Pot contre une dépense concurrente."
+      }
+    },
+    {
+      "id": "EVD-UNIT-pot-balance-aggregate-equivalence",
+      "stratum": "TRANSVERSE",
+      "kind": "Evidence",
+      "title": "Preuve différentielle d'équivalence algébrique de l'agrégat incrémental de soldes (PotBalanceAggregateEquivalenceTest)",
+      "description": "Suite différentielle comparant PotBalanceAggregateCalculator (décomposition en buckets (B_def, W_spec) et fixedNet, addExpense/removeExpense, applyDelta multi-étapes avec ré-indexation canonique des actionnaires ajoutés) à l'oracle complet PotBalanceCalculator sur cas déterministes, rationnels > 64 bits (10^36), 20 permutations et 150 chaînes aléatoires reproductibles (seed=7312026L), plus gardes d'invariants structurels de PotBalanceAggregate.",
+      "domainTags": [
+        "pot-accounting",
+        "incremental-materialization",
+        "differential-testing"
+      ],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/domain-projection/src/test/java/com/kartaguez/pocoma/domain/projection/PotBalanceAggregateEquivalenceTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 27,
+          "endLine": 633,
+          "symbol": "PotBalanceAggregateEquivalenceTest",
+          "note": "9 méthodes incluant 150 scénarios différentiels applyDelta vs recalcul complet."
+        }
+      ],
+      "attributes": {
+        "evidenceKind": "UNIT_TEST",
+        "falsifiedProperty": "Toute divergence numérique (numérateur, dénominateur ou ordre canonique JSON des clés UUID) entre applyDelta(aggK, delta) et un recalcul O(N) complet depuis PotFinancialState, tout bucket vide non élagué après suppression inverse, ou toute corruption de conservation sum(fixedNet) != sum(bucketAmounts) ferait échouer la suite.",
+        "harnessAssumptions": [
+          "Calcul pur en mémoire sans codec binaire PostgreSQL ni extraction SQL du FinancialDelta.",
+          "Échantillons aléatoires bornés à 2..11 actionnaires et 0..28 dépenses par scénario.",
+          "Ne teste pas la suppression d'actionnaire dans applyDelta (traitée par fallback complet D4 dans MaterializePotBalance)."
+        ],
+        "testedTargets": [
+          "com.kartaguez.pocoma.domain.projection.PotBalanceAggregateCalculator",
+          "com.kartaguez.pocoma.domain.projection.PotBalanceAggregate"
+        ],
+        "eliminatedThreatIds": [],
+        "residualGapVsEnvelope": "Ne prouve pas à lui seul que la requête SQL JdbcPotBalanceSource.financialDelta extrait exactement les dépenses retirées/ajoutées entre K et N sur la base WRITE réelle."
+      }
+    },
+    {
+      "id": "EVD-UNIT-execute-pot-command",
+      "stratum": "TRANSVERSE",
+      "kind": "Evidence",
+      "title": "Preuve unitaire d'orchestration du participant WRITE Pot et court-circuit d'identité (ExecutePotCommandTest)",
+      "description": "Tests unitaires par proxies dynamiques JDK sur ExecutePotCommand : résolution transitoire de SELF/KEEP/DETACH depuis l'acteur WRITE protégé sans muter l'intention durable, séquence stricte d'unité finale (actor -> pot -> recordVersion -> revise -> finish -> complete -> ready -> publish), absence d'écriture de révision sur UNCHANGED/REJECTED, non-retry interne sur Collision, absence structurelle de dépendance Transactions/Slot et court-circuit f02 (INVALID_BINDING fence l'identité sans lire ni verrouiller le Pot).",
+      "domainTags": [
+        "pot-write-engine",
+        "identity-fencing",
+        "atomicity"
+      ],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/engine-write-pot/src/test/java/com/kartaguez/pocoma/engine/write/pot/ExecutePotCommandTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 28,
+          "endLine": 369,
+          "symbol": "ExecutePotCommandTest",
+          "note": "9 méthodes u01..u06, f02, selfUsesProtectedWriteActor, keepAndDetachUseWriteFacts."
+        }
+      ],
+      "attributes": {
+        "evidenceKind": "UNIT_TEST",
+        "falsifiedProperty": "Un appel de lecture/verrouillage Pot lors d'un binding invalide (f02), une écriture de révision sur no-op/rejet métier, une inversion de l'ordre de protection actor -> pot, ou la fuite du bindingToken dans PotCommand.toString() ferait échouer ce test.",
+        "harnessAssumptions": [
+          "Tous les ports (PotCommandStore, PotActorAuthority, PotHistoryPort, PotRevisionPort) sont des proxies JDK en mémoire.",
+          "Horloge figée à Clock.fixed(Instant.EPOCH, ZoneOffset.UTC).",
+          "Aucune transaction PostgreSQL ni contrainte différée exercée."
+        ],
+        "testedTargets": [
+          "com.kartaguez.pocoma.engine.write.pot.ExecutePotCommand"
+        ],
+        "eliminatedThreatIds": [],
+        "residualGapVsEnvelope": "Ne vérifie pas le comportement réel des verrous SQL PostgreSQL, ni les triggers différés d'unité terminale (v3_require_command_unit)."
+      }
+    },
+    {
+      "id": "EVD-UNIT-materialize-pot-incremental",
+      "stratum": "TRANSVERSE",
+      "kind": "Evidence",
+      "title": "Preuve unitaire de matérialisation incrémentale N-M hors ordre et de non-fallback sur corruption (MaterializePot*IncrementalTest)",
+      "description": "Suites unitaires de MaterializePotBalance et MaterializePotVersion vérifiant la matérialisation incrémentale hors ordre (ex. v1 -> v4 -> v5 -> v2 -> v3 -> v6), l'absence de lecture de dépenses lors d'un changement de poids, l'absence de re-vérification des sous-objets inchangés dans l'arbre Radix-16, les replis contrôlés vers le chemin FULL (SHAREHOLDER_DELETED, GLOBAL_SHAREHOLDER_EFFECT, BUCKET_CAP, DELTA_TOO_LARGE, NO_REFERENCE) et l'interdiction absolue de fallback silencieux en cas de référence/agrégat stocké corrompu.",
+      "domainTags": [
+        "incremental-materialization",
+        "radix16-projection",
+        "fail-closed-corruption"
+      ],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/engine-materialize-pot/src/test/java/com/kartaguez/pocoma/engine/materialize/pot/MaterializePotBalanceIncrementalTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 28,
+          "endLine": 602,
+          "symbol": "MaterializePotBalanceIncrementalTest"
+        },
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/engine-materialize-pot/src/test/java/com/kartaguez/pocoma/engine/materialize/pot/MaterializePotVersionIncrementalTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 29,
+          "endLine": 847,
+          "symbol": "MaterializePotVersionIncrementalTest"
+        }
+      ],
+      "attributes": {
+        "evidenceKind": "UNIT_TEST",
+        "falsifiedProperty": "Un fallback silencieux vers recalcul complet masquant une corruption de référence READ (LookupOutcome.CORRUPT), la persistance d'un agrégat dépassant maxAggregateBuckets, ou une divergence entre version matérialisée par delta N-M et l'oracle complet ferait échouer ces tests.",
+        "harnessAssumptions": [
+          "Doubles en mémoire (InMemorySource, InMemoryStore) sans SQL réel ni concurrence de threads.",
+          "Exécution synchrone directe prepare() -> finalizeIn() hors ConsumptionEngine."
+        ],
+        "testedTargets": [
+          "com.kartaguez.pocoma.engine.materialize.pot.MaterializePotBalance",
+          "com.kartaguez.pocoma.engine.materialize.pot.MaterializePotVersion"
+        ],
+        "eliminatedThreatIds": [],
+        "residualGapVsEnvelope": "Ne teste pas les requêtes SQL réelles de delta sur PostgreSQL ni les courses d'insertion concurrentes de sous-arbres Radix-16 partagés."
+      }
+    },
+    {
+      "id": "EVD-INT-pot-write-finance-history",
+      "stratum": "TRANSVERSE",
+      "kind": "Evidence",
+      "title": "Tests d'intégration PostgreSQL d'exécution financière, collisions et rollbacks WRITE (PotFinancePostgresTest & CommandExecutionPostgresTest)",
+      "description": "Exécution sur PostgreSQL 17 Testcontainers des mutations financières et historiques bitemporelles WRITE : recalcul exact après collision concurrente poids/dépense (d12), nombre constant de requêtes SQL quelle que soit la cardinalité des dépenses (1 vs 21 dépenses sans lecture des tables details, d13), échec fermé InconsistentPotFactsException sur suppression de participant en base, rollback atomique aux 4 frontières de publication (recordVersion, reviseExpenseFinancials, finishTerminal, publish, d14) et vérification de densité 1..N des compteurs v3_event_position.",
+      "domainTags": [
+        "pot-write-sql",
+        "bitemporal-history",
+        "transactional-atomicity",
+        "optimistic-collision"
+      ],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/infra-postgres-write/src/test/java/com/kartaguez/pocoma/infra/postgres/write/PotFinancePostgresTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 35,
+          "endLine": 457,
+          "symbol": "PotFinancePostgresTest"
+        },
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/infra-postgres-write/src/test/java/com/kartaguez/pocoma/infra/postgres/write/CommandExecutionPostgresTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 110,
+          "endLine": 450,
+          "symbol": "CommandExecutionPostgresTest",
+          "note": "Utilise explicitement FixtureAuthority (table fixture_actor) et L1CommandCompatibilityHarness."
+        }
+      ],
+      "attributes": {
+        "evidenceKind": "INTEGRATION_TEST",
+        "falsifiedProperty": "Un effet partiel survivant à une exception avant publish, un trou dans v3_event_position après rollback, une requête N+1 sur les dépenses lors du chargement financier, ou l'absence de COLLISION sur mise à jour concurrente d'un poids pendant la préparation d'une dépense ferait rougir d10..d15.",
+        "harnessAssumptions": [
+          "Conteneur PostgreSQL 17 unique local avec schémas isolés par test.",
+          "Autorité d'identité substituée par une fixture SQL ad hoc (FixtureAuthority sur table fixture_actor) au lieu de JdbcIdentityPotActorAuthority.",
+          "Acquisition initiale de slot opérée par helper SQL direct (L1CommandCompatibilityHarness) sans DiscoveryLoop ni réseau."
+        ],
+        "testedTargets": [
+          "com.kartaguez.pocoma.infra.postgres.write.pot.JdbcPotHistoryAdapter",
+          "com.kartaguez.pocoma.infra.postgres.write.pot.JdbcPotRevisionAdapter",
+          "com.kartaguez.pocoma.infra.postgres.write.pot.JdbcPotCommandStore"
+        ],
+        "eliminatedThreatIds": [],
+        "residualGapVsEnvelope": "N'exerce pas le couplage de verrouillage réel avec JdbcIdentityAuthority (couvert séparément dans IdentityPotCommandPostgresTest), ni l'absence de chevauchement d'intervalles historiques déjà clos si un script hors protocole modifie la base (aucune contrainte SQL EXCLUDE USING gist sur intervalles fermés)."
+      }
+    },
+    {
+      "id": "EVD-INT-pot-read-stores-dedup",
+      "stratum": "TRANSVERSE",
+      "kind": "Evidence",
+      "title": "Tests d'intégration PostgreSQL des stores READ dédupliqués par hachage et convergence de visibilité (Pot*ReadStorePostgresTest)",
+      "description": "Validation sur PostgreSQL 17 Testcontainers de JdbcPotBalanceStore, JdbcPotVersionStore et JdbcPotVisibilityStore : déduplication physique par SHA-256 du contenu (read_pot_balance_content, read_pot_balance_aggregate_content, read_pot_shareholder_set, read_pot_version_node Radix-16), détection de collision de hachage injectée avec rollback intégral, interdiction SQL UPDATE/DELETE/TRUNCATE pour le rôle runtime, concurrence de publication inter-threads et convergence logique identique de visibilité quel que soit l'ordre d'arrivée (v1->v2 vs v2->v1), ainsi que plan d'index partiel sans Seq Scan sur 10 001 tombstones.",
+      "domainTags": [
+        "read-projections",
+        "content-addressed-storage",
+        "out-of-order-convergence",
+        "sql-privileges"
+      ],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/infra-postgres-read/src/test/java/com/kartaguez/pocoma/infra/postgres/read/PotBalanceReadStorePostgresTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 24,
+          "endLine": 380,
+          "symbol": "PotBalanceReadStorePostgresTest"
+        },
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/infra-postgres-read/src/test/java/com/kartaguez/pocoma/infra/postgres/read/PotVersionReadStorePostgresTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 10,
+          "endLine": 159,
+          "symbol": "PotVersionReadStorePostgresTest"
+        },
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/infra-postgres-read/src/test/java/com/kartaguez/pocoma/infra/postgres/read/PotVisibilityReadStorePostgresTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 10,
+          "endLine": 124,
+          "symbol": "PotVisibilityReadStorePostgresTest"
+        }
+      ],
+      "attributes": {
+        "evidenceKind": "INTEGRATION_TEST",
+        "falsifiedProperty": "Une acceptation silencieuse d'octets divergents sous le même SHA-256 (collision/corruption), une régression du pointeur read_current_pot lors d'arrivées hors ordre (v3 puis v1), une divergence logique de visibilité entre ordres v1->v2 et v2->v1, un Seq Scan sur read_user_pot ou un privilège DELETE/UPDATE accordé au rôle runtime ferait échouer ces tests.",
+        "harnessAssumptions": [
+          "Mono-conteneur PostgreSQL 17 partagé par classe de test avec schémas dédiés.",
+          "Concurrence locale bornée à 2..6 virtual threads dans la même JVM.",
+          "Constate explicitement que les métadonnées physiques de read_user_pot (présence de lignes tombstone visible=false et colonne pot_version) diffèrent selon l'ordre d'arrivée bien que l'état logique visible converge."
+        ],
+        "testedTargets": [
+          "com.kartaguez.pocoma.infra.postgres.read.JdbcPotBalanceStore",
+          "com.kartaguez.pocoma.infra.postgres.read.JdbcPotVersionStore",
+          "com.kartaguez.pocoma.infra.postgres.read.JdbcPotVisibilityStore"
+        ],
+        "eliminatedThreatIds": [],
+        "residualGapVsEnvelope": "Ne teste pas la croissance long-terme des tombstones read_user_pot ni la pression disque/VACUUM sur des millions de versions multi-pots (10k/1M et 100k/10M reportés L8)."
+      }
+    },
+    {
+      "id": "EVD-INT-joint-pot-incremental-materialize",
+      "stratum": "TRANSVERSE",
+      "kind": "Evidence",
+      "title": "Test d'intégration conjoint WRITE->READ des projections incrémentales Version et Balance (PotVersionAndBalanceJointIncrementalPostgresTest)",
+      "description": "Preuve PostgreSQL 17 de bout en bout couplant ExecutePotCommand (WRITE) à MaterializePotVersion (A3) et MaterializePotBalance (A4) sur 15 versions successives exécutées hors ordre et en parallèle sur virtual threads, vérifiant les fallbacks asymétriques indépendants (UpdateShareholderDetails v9, DeleteShareholder v13, BUCKET_CAP, maxDeltaDistance), la révocation de bail sous ConsumptionEngine, et l'égalité exacte avec les deux oracles après purge complète et rejeu séquentiel des tables READ.",
+      "domainTags": [
+        "incremental-materialization",
+        "cross-authority-integration",
+        "read-reconstruction",
+        "out-of-order-events"
+      ],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/runtime-worker-materialize/src/test/java/com/kartaguez/pocoma/runtime/task/PotVersionAndBalanceJointIncrementalPostgresTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 49,
+          "endLine": 1071,
+          "symbol": "PotVersionAndBalanceJointIncrementalPostgresTest"
+        }
+      ],
+      "attributes": {
+        "evidenceKind": "INTEGRATION_TEST",
+        "falsifiedProperty": "Tout couplage de fallback entre MaterializePotVersion et MaterializePotBalance, toute erreur SQL dans JdbcPotVersionSource.stateDelta ou JdbcPotBalanceSource.financialDelta, ou toute différence entre matérialisation incrémentale hors ordre et reconstruction séquentielle complète sur v1..v15 ferait échouer ce test.",
+        "harnessAssumptions": [
+          "Les bases WRITE et READ cohabitent dans le même conteneur PostgreSQL 17 local (InterAuthorityPostgresFixture).",
+          "Un seul Pot de 6 actionnaires et 4 dépenses sur 15 versions.",
+          "Autorité d'acteur WRITE simplifiée dans executeWrite (pas de parcours HTTP/JWT)."
+        ],
+        "testedTargets": [
+          "com.kartaguez.pocoma.infra.postgres.source.JdbcPotVersionSource",
+          "com.kartaguez.pocoma.infra.postgres.source.JdbcPotBalanceSource",
+          "com.kartaguez.pocoma.engine.materialize.pot.MaterializePotVersion",
+          "com.kartaguez.pocoma.engine.materialize.pot.MaterializePotBalance"
+        ],
+        "eliminatedThreatIds": [],
+        "residualGapVsEnvelope": "Ne couvre pas une coupure réseau asymétrique entre deux serveurs PostgreSQL distincts WRITE et READ, ni des deltas sur Grand Pot (100/2000) sous forte concurrence multi-processus."
+      }
+    },
+    {
+      "id": "EVD-UNIT-admission-canonicalization-s100",
+      "stratum": "TRANSVERSE",
+      "kind": "Evidence",
+      "title": "Preuve unitaire de canonicalisation déterministe, framing anti-aliasing et séparation HMAC S1-00 (AdmissionCanonicalizationTest)",
+      "description": "Tests unitaires de canonicalisation des intentions publiques : équivalence JSON et réduction rationnelle exacte (2/4 == -1/-2), tri des collections non ordonnées (participants) vs conservation d'ordre des cibles, framing sans collision de préfixe, rejet 400 des demi-surrogates UTF-16 isolés, séparation cryptographique des 3 empreintes HMAC-SHA-256 (keyFingerprint, ownerFingerprint, intent) introduite par S1-00, rejeu après abaissement de limite autonome et échec fermé 503 en cas de clé de comparaison historique manquante.",
+      "domainTags": [
+        "write-admission",
+        "idempotency",
+        "hmac-canonicalization",
+        "s1-00"
+      ],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/compose-web-write-postgres/src/test/java/com/kartaguez/pocoma/engine/admit/command/AdmissionCanonicalizationTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 34,
+          "endLine": 349,
+          "symbol": "AdmissionCanonicalizationTest",
+          "note": "Inclut lookupAndOwnerFingerprintsAreSeparate de l'overlay local non committé S1-00."
+        }
+      ],
+      "attributes": {
+        "evidenceKind": "UNIT_TEST",
+        "falsifiedProperty": "Un aliasing de framing entre chaînes adjacentes ('ab','c' vs 'a','bc'), un remplacement silencieux d'un surrogate UTF-16 invalide par '?', une collision de domaine HMAC entre clé/propriétaire/intention, ou une acceptation ouverte quand l'ancienne clé HMAC de comparaison est absente ferait échouer ces tests.",
+        "harnessAssumptions": [
+          "Store d'admission simulé en mémoire (Memory) sans contrainte SQL ni concurrence.",
+          "Clés HMAC de 32 octets nulles ou constantes en mémoire."
+        ],
+        "testedTargets": [
+          "com.kartaguez.pocoma.infra.postgres.write.admission.HmacAdmissionProtection",
+          "com.kartaguez.pocoma.contract.writeadmission.AdmissionFields",
+          "com.kartaguez.pocoma.engine.admit.command.CommandAdmission"
+        ],
+        "eliminatedThreatIds": [],
+        "residualGapVsEnvelope": "Ne teste pas la synchronisation opérationnelle des clés HMAC entre plusieurs instances http-write ni la politique de rétention temporelle des anciennes clés."
+      }
+    },
+    {
+      "id": "EVD-INT-admission-postgres-concurrency",
+      "stratum": "TRANSVERSE",
+      "kind": "Evidence",
+      "title": "Tests d'intégration PostgreSQL d'admission concurrente, perte d'ACK commit et privilèges SQL stricts (AdmissionPostgresTest)",
+      "description": "Suite PostgreSQL 17 Testcontainers contournant délibérément le plafond HTTP A=1 pour éprouver l'arbitrage SQL réel : course d'INSERT entre deux PID PostgreSQL distincts observée via pg_stat_activity (wait_event_type='Lock'), conflit 409 inter-propriétaires sur clé globale (globalKeyRejectsOtherOwner), perte d'accusé de commit injectée après vrai COMMIT JDBC (SQLSTATE 08006 -> 503 puis rejeu idempotent sans doublon), observateur physique indisponible (physicalTerminationObserved=false), interdiction de lecture des tables métier/colonnes sensibles (42501), rejet par AdmissionSqlAuthority des vues/SECURITY DEFINER/MAINTAIN et numérotation dense v3_request_position sous commits hors ordre.",
+      "domainTags": [
+        "write-admission",
+        "sql-concurrency",
+        "uncertain-commit",
+        "least-privilege-sql"
+      ],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/infra-postgres-write/src/test/java/com/kartaguez/pocoma/infra/postgres/write/AdmissionPostgresTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 71,
+          "endLine": 1412,
+          "symbol": "AdmissionPostgresTest",
+          "note": "Modifié par l'overlay non committé S1-00 (globalKeyRejectsOtherOwner remplaçant scopeIsolation)."
+        }
+      ],
+      "attributes": {
+        "evidenceKind": "INTEGRATION_TEST",
+        "falsifiedProperty": "Une double insertion ou orphelin dans v3_admission_association/v3_command sous course ou perte d'ACK commit, un trou dans v3_request_position après rollback, une capacité du rôle d'admission à lire v3_pot_identity/v3_eui_version/v3_command.binding_token, ou une escalade via vue PUBLIC / fonction SECURITY DEFINER ferait échouer la suite.",
+        "harnessAssumptions": [
+          "DriverManagerDataSource non poolé sur conteneur PostgreSQL 17 local unique.",
+          "Pannes de commit simulées par proxy JDBC synchrone (SQLSTATE 08006) sur une seule connexion.",
+          "Schéma neuf créé par test via Flyway V1+V2 (aucune migration d'upgrade d'une base pré-S1-00 existante)."
+        ],
+        "testedTargets": [
+          "com.kartaguez.pocoma.infra.postgres.write.admission.JdbcAdmissionStore",
+          "com.kartaguez.pocoma.infra.postgres.write.admission.AdmissionSqlAuthority",
+          "com.kartaguez.pocoma.infra.postgres.write.admission.AdmissionSqlTransactions"
+        ],
+        "eliminatedThreatIds": [],
+        "residualGapVsEnvelope": "Ne teste pas la contention à travers plusieurs instances http-write connectées via PgBouncer ou soumises à un failover PostgreSQL primaire/réplica."
+      }
+    },
+    {
+      "id": "EVD-UNIT-discovery-and-polling-optimizations",
+      "stratum": "TRANSVERSE",
+      "kind": "Evidence",
+      "title": "Tests unitaires de DiscoveryEngine, optimisations de polling B1-B3 et retry de renouvellement de baux (DiscoveryEngineTest, L7C4PollingOptimizationTest, RenewalServiceLeaseRetryTest)",
+      "description": "Suites unitaires vérifiant l'avancement par préfixe couvert de DiscoveryEngine, la retenue du checkpoint burnable devant un PENDING verrouillé, le cache mémoire de checkpoint B2 invalidé dès changement d'ownerToken ou STALE_CHECKPOINT, l'évitement de navigation sur paire propre B1 avec réveil immédiat sur admission et réconciliation périodique bornée, la déduplication intra-tour B3 sans famine, et la conservation de l'échéance initiale retryDue lorsqu'un bail omis par SKIP LOCKED est repris dans un batch inter-définitions mené par un binding frère.",
+      "domainTags": [
+        "consumption-discovery",
+        "polling-optimization",
+        "lease-renewal"
+      ],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/orchestrator-consumption/src/test/java/com/kartaguez/pocoma/orchestrator/consumption/DiscoveryEngineTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 33,
+          "endLine": 499,
+          "symbol": "DiscoveryEngineTest"
+        },
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/supra-polling-consumption/src/test/java/com/kartaguez/pocoma/supra/polling/consumption/L7C4PollingOptimizationTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 19,
+          "endLine": 176,
+          "symbol": "L7C4PollingOptimizationTest"
+        },
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/supra-polling-consumption/src/test/java/com/kartaguez/pocoma/supra/polling/consumption/RenewalServiceLeaseRetryTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 26,
+          "endLine": 327,
+          "symbol": "RenewalServiceLeaseRetryTest"
+        }
+      ],
+      "attributes": {
+        "evidenceKind": "UNIT_TEST",
+        "falsifiedProperty": "Un avancement de checkpoint sautant une demande PENDING verrouillée ou non admise par manque de capacité, une réutilisation du cache B2 après changement d'ownerToken, une famine de réconciliation B1/B3, ou l'omission d'un bail en retry lors d'un renouvellement groupé inter-définitions ferait échouer ces tests.",
+        "harnessAssumptions": [
+          "Protocoles ConsumptionProtocol et ProtocolSafety intégralement bouchonnés en mémoire (Harness, StubProtocol, CrossDefStubProtocol).",
+          "État interne RUNNING de ConsumptionWorker injecté par réflexion (setAccessible(true)) sans démarrage complet des threads dans les tests de boucles.",
+          "RenewalServiceLeaseRetryTest duplique localement la logique de ConsumptionSafety.retryOrExpireLease dans retrySafety() pour éviter de dépendre d'orchestrator-consumption."
+        ],
+        "testedTargets": [
+          "com.kartaguez.pocoma.orchestrator.consumption.DiscoveryEngine",
+          "com.kartaguez.pocoma.supra.polling.consumption.DiscoveryLoop",
+          "com.kartaguez.pocoma.supra.polling.consumption.ConsumptionLoop",
+          "com.kartaguez.pocoma.supra.polling.consumption.RenewalService"
+        ],
+        "eliminatedThreatIds": [],
+        "residualGapVsEnvelope": "En dupliquant ConsumptionSafety dans retrySafety(), RenewalServiceLeaseRetryTest seul ne détecterait pas une régression introduite dans la vraie classe ConsumptionSafety (couverte seulement indirectement en intégration dans WorkerResourcesPostgresTest#i5_r11)."
+      }
+    },
+    {
+      "id": "EVD-INT-batch-lease-renewal-postgres",
+      "stratum": "TRANSVERSE",
+      "kind": "Evidence",
+      "title": "Test d'intégration SQL du renouvellement groupé de baux et fencing SKIP LOCKED (BatchLeaseRenewalPostgresTest)",
+      "description": "Vérifie que JdbcPartitionOwnershipStore.renewBatch renouvelle 20 baux répartis sur 5 définitions en une seule requête SQL préparée, exclut strictement les partitions expirées ou reprises par un concurrent (fencing sur owner_token et owned_until) sans toucher au bail du nouveau propriétaire, et omet sans blocage (SKIP LOCKED) une partition verrouillée FOR UPDATE par un autre processus.",
+      "domainTags": [
+        "lease-renewal",
+        "partition-fencing",
+        "skip-locked"
+      ],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/infra-postgres-core/src/test/java/com/kartaguez/pocoma/infra/postgres/core/consumption/BatchLeaseRenewalPostgresTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 28,
+          "endLine": 281,
+          "symbol": "BatchLeaseRenewalPostgresTest"
+        }
+      ],
+      "attributes": {
+        "evidenceKind": "INTEGRATION_TEST",
+        "falsifiedProperty": "L'émission de N requêtes SQL au lieu d'une seule pour renewBatch, la prolongation accidentelle d'un bail expiré ou repris par Worker B, ou une attente/timeout sur verrou ligne au lieu d'un SKIP LOCKED ferait échouer ce test.",
+        "harnessAssumptions": [
+          "Utilise une image Testcontainers postgres:16-alpine (au lieu de PostgreSQL 17 utilisé par le reste de V3).",
+          "Crée un DDL inline minimal (create table partition_ownership...) sous superuser postgres sans exécuter les migrations Flyway V3 ni les rôles SQL restreints."
+        ],
+        "testedTargets": [
+          "com.kartaguez.pocoma.infra.postgres.core.consumption.JdbcPartitionOwnershipStore"
+        ],
+        "eliminatedThreatIds": [],
+        "residualGapVsEnvelope": "Ne vérifie pas les privilèges du rôle runtime ni les triggers/contraintes additionnels éventuels du vrai schéma Flyway PostgreSQL 17 sur partition_ownership."
+      }
+    },
+    {
+      "id": "EVD-INT-consumption-lifecycle-fencing",
+      "stratum": "TRANSVERSE",
+      "kind": "Evidence",
+      "title": "Campagne PostgreSQL de cycle de vie Consumption, courses claim/renewal et fencing post-attente (ConsumptionLifecyclePostgresTest)",
+      "description": "Suite lourde (@Tag('slow')) exécutée symétriquement sur les deux autorités (WRITE et READ) sur PostgreSQL 17 : expiration de bail de partition sans révocation d'un claim actif déjà détenu, refus d'acquisition sous ancien bail, courses déterministes entre renouvellement et ré-acquisition d'un claim expiré (i3_c03_e), et règle temporelle post-attente de verrou ligne (i3_c03_g) garantissant que protectFinal/cede réévalue clock_timestamp() après obtention du verrou et retourne CLAIM_LOST sans effet ni incrément d'attempt_count si l'échéance est dépassée pendant l'attente.",
+      "domainTags": [
+        "consumption-lifecycle",
+        "claim-fencing",
+        "takeover",
+        "clock-timestamp"
+      ],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/infra-postgres-write/src/test/java/com/kartaguez/pocoma/infra/postgres/write/ConsumptionLifecyclePostgresTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 50,
+          "endLine": 500,
+          "symbol": "ConsumptionLifecyclePostgresTest"
+        }
+      ],
+      "attributes": {
+        "evidenceKind": "INTEGRATION_TEST",
+        "falsifiedProperty": "L'utilisation de current_timestamp (figé au début de transaction) au lieu de clock_timestamp() après attente de verrou, permettant à un worker lent bloqué derrière un verrou de finaliser ou céder après expiration réelle de son claim, ou une double exécution lors d'un takeover ferait échouer i3_c03_a..g.",
+        "harnessAssumptions": [
+          "Expirations forcées par SQL administratif direct (f.expireLease, update consumption_slot set claimed_until=...) ou délais courts de 200-300 ms.",
+          "Barrières d'entrelacement contrôlées par CountDownLatch et proxies JDK dans une seule JVM face à un seul conteneur PostgreSQL 17."
+        ],
+        "testedTargets": [
+          "com.kartaguez.pocoma.orchestrator.consumption.ConsumptionEngine",
+          "com.kartaguez.pocoma.infra.postgres.core.consumption.JdbcConsumptionSlotStore",
+          "com.kartaguez.pocoma.infra.postgres.core.consumption.JdbcPartitionOwnershipStore"
+        ],
+        "eliminatedThreatIds": [
+          "THR-DEBT-takeover-test-flakiness-inconclusive"
+        ],
+        "residualGapVsEnvelope": "Ne teste pas les pauses GC longues d'une JVM réelle sous charge réseau multi-hôtes ni la dérive d'horloge entre machines distinctes (bien que l'autorité temporelle soit centralisée sur clock_timestamp() PostgreSQL)."
+      }
+    },
+    {
+      "id": "EVD-UNIT-nats-wakeup-state-and-worker",
+      "stratum": "TRANSVERSE",
+      "kind": "Evidence",
+      "title": "Tests unitaires de la machine d'états NATS Wakeup, coalescence worker et isolation post-commit (NatsWakeupTransportStateTest, WakeupWorkerBehaviorTest, SpringAttemptTransactionsAfterCommitTest, AdmissionWakeupIsolationTest)",
+      "description": "Vérifie par doubles déterministes : (1) l'absence d'annonce CONNECTED avant confirmation de flush() NATS, l'unicité du dispatcher et la reconnexion automatique après CLOSED involontaire ; (2) l'invalidation du cache B3 sur réveil externe ou reconnexion, la coalescence par bitmask de 2 000 réveils concurrents et le rattrapage par polling de réconciliation si le publisher crashe après COMMIT sans émettre de réveil ; (3) l'exécution stricte des hooks afterCommit après COMMIT JDBC et jamais sur ROLLBACK ; (4) l'intention d'isoler l'admission HTTP d'une exception du WakeupPublisher.",
+      "domainTags": [
+        "nats-wakeup",
+        "degraded-polling-fallback",
+        "after-commit-isolation"
+      ],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/infra-wakeup-nats/src/test/java/com/kartaguez/pocoma/infra/wakeup/nats/NatsWakeupTransportStateTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 34,
+          "endLine": 613,
+          "symbol": "NatsWakeupTransportStateTest"
+        },
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/supra-polling-consumption/src/test/java/com/kartaguez/pocoma/supra/polling/consumption/WakeupWorkerBehaviorTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 33,
+          "endLine": 627,
+          "symbol": "WakeupWorkerBehaviorTest"
+        },
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/infra-tx-spring/src/test/java/com/kartaguez/pocoma/infra/tx/spring/SpringAttemptTransactionsAfterCommitTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 21,
+          "endLine": 162,
+          "symbol": "SpringAttemptTransactionsAfterCommitTest"
+        },
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/compose-web-write-postgres/src/test/java/com/kartaguez/pocoma/compose/web/write/AdmissionWakeupIsolationTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 18,
+          "endLine": 53,
+          "symbol": "AdmissionWakeupIsolationTest",
+          "note": "ALERTE FALSIFICATION : les lignes 41-50 testent une lambda try/catch écrite dans le test au lieu d'appeler AdmissionHttpConfiguration.commandAdmission/identityAdmission."
+        }
+      ],
+      "attributes": {
+        "evidenceKind": "UNIT_TEST",
+        "falsifiedProperty": "Un passage prématuré en mode CONNECTED (ralentissant le polling) avant confirmation des souscriptions NATS, une fuite de dispatchers à la reconnexion, une perte de progression si un réveil NATS est perdu, ou un déclenchement d'afterCommit sur rollback ferait échouer les 3 premières classes. En revanche, supprimer le try/catch dans AdmissionHttpConfiguration.commandAdmission NE ferait PAS échouer AdmissionWakeupIsolationTest.",
+        "harnessAssumptions": [
+          "Connexion NATS simulée par proxy JDK (FakeNatsConnection) et connexion JDBC simulée par StubJdbcEnv sans PostgreSQL.",
+          "AdmissionWakeupIsolationTest n'instancie ni commandAdmission(...) ni identityAdmission(...) de AdmissionHttpConfiguration en mode nats : il teste sa propre lambda locale."
+        ],
+        "testedTargets": [
+          "com.kartaguez.pocoma.infra.wakeup.nats.NatsWakeupTransport",
+          "com.kartaguez.pocoma.supra.polling.consumption.DiscoveryLoop",
+          "com.kartaguez.pocoma.infra.tx.spring.SpringAttemptTransactions",
+          "com.kartaguez.pocoma.compose.web.write.AdmissionHttpConfiguration"
+        ],
+        "eliminatedThreatIds": [],
+        "residualGapVsEnvelope": "L'isolation des erreurs NATS dans AdmissionHttpConfiguration.commandAdmission et identityAdmission est dépourvue de preuve de réfutation directe (test tautologique), et aucun cluster NATS multi-nœuds ni latence TCP blackhole (half-open socket avant ping timeout) n'est exercé ici."
+      }
+    },
+    {
+      "id": "EVD-INT-nats-wakeup-container",
+      "stratum": "TRANSVERSE",
+      "kind": "Evidence",
+      "title": "Test d'intégration conteneurisé Core NATS avec authentification, arrêt et redémarrage à neuf du broker (NatsWakeupTransportTest)",
+      "description": "Exerce NatsWakeupTransport face à un vrai conteneur Testcontainers nats:2.15.3-alpine : maintien en état DEGRADED sans exception sur broker absent ou mauvais token d'authentification, livraison effective d'un réveil coalescé après connexion authentifiée, bascule en DEGRADED à l'arrêt brutal du conteneur, et auto-resouscription confirmée avec reprise des livraisons lorsqu'un nouveau broker vierge redémarre sur le même port TCP.",
+      "domainTags": [
+        "nats-wakeup",
+        "broker-restart",
+        "fault-tolerance"
+      ],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/infra-wakeup-nats/src/test/java/com/kartaguez/pocoma/infra/wakeup/nats/NatsWakeupTransportTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 22,
+          "endLine": 305,
+          "symbol": "NatsWakeupTransportTest"
+        }
+      ],
+      "attributes": {
+        "evidenceKind": "INTEGRATION_TEST",
+        "falsifiedProperty": "Une exception propagée à l'appelant quand NATS est absent/non authentifié, une absence de bascule DEGRADED à l'arrêt du broker, ou une perte des souscriptions jnats après remplacement complet du conteneur NATS ferait échouer ce test.",
+        "harnessAssumptions": [
+          "Broker Core NATS mono-nœud local sans TLS/mTLS (authentification par simple jeton statique -auth).",
+          "Arrêt propre/conteneur Docker (FIN/RST TCP immédiat sur loopback), sans perte silencieuse de paquets (blackhole firewall) ni slow-consumer backpressure sous rafale massive."
+        ],
+        "testedTargets": [
+          "com.kartaguez.pocoma.infra.wakeup.nats.NatsWakeupTransport",
+          "com.kartaguez.pocoma.contract.consumption.wakeup.CoalescingWakeupPublisher"
+        ],
+        "eliminatedThreatIds": [],
+        "residualGapVsEnvelope": "Ne couvre ni le clustering NATS 3 nœuds, ni TLS/mTLS, ni le couplage complet HTTP -> PostgreSQL -> NATS -> Worker sous perte silencieuse de paquets TCP."
+      }
+    },
+    {
+      "id": "EVD-INT-crash-recovery-and-read-rebuild",
+      "stratum": "TRANSVERSE",
+      "kind": "Evidence",
+      "title": "Preuves PostgreSQL de crash SIGKILL sous-processus et de reconstruction complète READ (L73TerminationCrashAndCompositePostgresTest & ReadReconstructionPostgresTest)",
+      "description": "Deux suites d'intégration complémentaires sur PostgreSQL 17 : (1) lancement d'une JVM enfant réelle (CrashChild) tuée par destroyForcibly() (SIGKILL) à CLAIM_ACQUIRED et pendant IN_FLIGHT_WRITE sur WRITE et READ, prouvant attempt_count=0, rollback physique sans effet partiel et reprise après expiration SQL du claim, plus réconciliation dense des 5 familles d'événements ; (2) reset complet READ (DROP SCHEMA CASCADE) préservant public.read_maintenance_state et l'intégralité de WRITE, barrière HTTP 503 Retry-After: 30, exclusion SQL d'un worker tardif par REVOKE USAGE et rejeu convergent des 5 familles WRITE incluant Invitation.",
+      "domainTags": [
+        "crash-recovery",
+        "sigkill-fault-injection",
+        "read-reconstruction",
+        "maintenance-barrier"
+      ],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/runtime-monolith/src/test/java/com/kartaguez/pocoma/L73TerminationCrashAndCompositePostgresTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 89,
+          "endLine": 1182,
+          "symbol": "L73TerminationCrashAndCompositePostgresTest"
+        },
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/runtime-worker-materialize/src/test/java/com/kartaguez/pocoma/runtime/task/ReadReconstructionPostgresTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 33,
+          "endLine": 845,
+          "symbol": "ReadReconstructionPostgresTest"
+        }
+      ],
+      "attributes": {
+        "evidenceKind": "INTEGRATION_TEST",
+        "falsifiedProperty": "Un effet partiel committé ou un slot purgé/incrémenté lors d'un SIGKILL en cours de calcul, une mutation accidentelle de WRITE lors d'un reset READ, une requête servie en 200 pendant la maintenance READ, ou une divergence SHA-256 des projections (y compris read_current_invitation) après rejeu complet ferait échouer ces tests.",
+        "harnessAssumptions": [
+          "L73TerminationCrashAndCompositePostgresTest utilise shortLeaseSettings() (claim TTL de 1,5 s au lieu des baux longs 60-240 s de production) et une PotActorAuthority bouchonnée (return true) dans l2m_c04_k et l2m_e01_h.",
+          "Dans verifyStaleClaimTakeover (lignes 259-263), l'oracle sur le worker périmé accepte CLAIM_LOST OU COMMITTED (car le slot est déjà consommé/terminal).",
+          "La barrière HTTP 503 de rcv01C dans ReadReconstructionPostgresTest est vérifiée via MockHttpServletRequest sur ReadMaintenanceFilter, sur un faible volume de données."
+        ],
+        "testedTargets": [
+          "com.kartaguez.pocoma.orchestrator.consumption.ConsumptionEngine",
+          "com.kartaguez.pocoma.infra.postgres.read.maintenance.JdbcReadMaintenanceAuthority",
+          "com.kartaguez.pocoma.supra.web.read.maintenance.ReadMaintenanceFilter"
+        ],
+        "eliminatedThreatIds": [],
+        "residualGapVsEnvelope": "Masque par un TTL synthétique de 1,5 s l'indisponibilité opérationnelle réelle de ~240 s lors de la perte d'un worker détenant un bail de partition (L74-MET-01), et ne mesure pas la durée de reconstruction READ sur un historique de 1M à 10M d'événements."
+      }
+    },
+    {
+      "id": "EVD-INT-worker-resources-quarantine-lifted",
+      "stratum": "TRANSVERSE",
+      "kind": "Evidence",
+      "title": "Preuves PostgreSQL de dimensionnement des pools HikariCP et campagnes temporelles multi-workers ex-quarantaine (WorkerResourcesPostgresTest)",
+      "description": "Éprouve l'isolation et le plafonnement des connexions JDBC des workers (Borrowers tracker interdisant tout emprunt imbriqué Business/Control sur un même thread, preuve i5_r02 d'occupation maximale conjointe de >= 8 connexions control = 4 cessions post-rollback + 1 Discovery + 3 renouvellements simultanés sans famine) ainsi que les scénarios temporels i5_r05 (contention SKIP LOCKED Discovery/Renewal) et i5_r12 (2 workers actifs, 4 pools physiques/worker, drainage sous contention), historiquement mis en quarantaine puis requalifiés.",
+      "domainTags": [
+        "connection-pool-sizing",
+        "deadlock-prevention",
+        "multi-worker-contention",
+        "quarantine-history"
+      ],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/runtime-worker-process/src/test/java/com/kartaguez/pocoma/runtime/command/WorkerResourcesPostgresTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 939,
+          "endLine": 943,
+          "symbol": "WorkerResourcesPostgresTest#i5_r12"
+        },
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/runtime-worker-process/src/test/java/com/kartaguez/pocoma/runtime/command/WorkerResourcesPostgresTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 1450,
+          "endLine": 1620,
+          "symbol": "WorkerResourcesPostgresTest#controlMaximum"
+        },
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/runtime-worker-process/src/test/java/com/kartaguez/pocoma/runtime/command/WorkerResourcesPostgresTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 2031,
+          "endLine": 2120,
+          "symbol": "WorkerResourcesPostgresTest#i5_r05"
+        },
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "scripts/testing/verification-campaigns.json",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 10,
+          "endLine": 36,
+          "symbol": "quarantine.i5_r05 / quarantine.i5_r12"
+        }
+      ],
+      "attributes": {
+        "evidenceKind": "INTEGRATION_TEST",
+        "falsifiedProperty": "Tout emprunt JDBC imbriqué (2 connexions simultanées par le même thread), toute famine des threads de renouvellement de baux lorsque tous les threads d'exécution cèdent après rollback pendant une transaction Discovery, ou un blocage au drain/close multi-workers (i5_r12) ferait échouer la suite.",
+        "harnessAssumptions": [
+          "Instrumentation invasive par réflexion (L2TestAccess, remplacement de champs privés par proxies JDK) et verrous consultatifs PostgreSQL injectés par triggers de test (pg_advisory_xact_lock).",
+          "Les deux workers d'i5_r12 tournent dans le même processus JVM face à un conteneur PostgreSQL local unique."
+        ],
+        "testedTargets": [
+          "com.kartaguez.pocoma.supra.polling.consumption.ConsumptionWorker",
+          "com.kartaguez.pocoma.compose.polling.process.ProcessResources"
+        ],
+        "eliminatedThreatIds": [],
+        "residualGapVsEnvelope": "Sensibilité résiduelle à l'ordonnancement CPU de l'hôte (attestée par l'historique d'échecs temporels R-L2-01 / i5_r12 au close runtime) ; ne certifie aucun SLA temporel universel de 30 s ou 90 s sous saturation machine."
+      }
+    },
+    {
+      "id": "EVD-E2E-monolith-and-bruno-suites",
+      "stratum": "TRANSVERSE",
+      "kind": "Evidence",
+      "title": "Parcours E2E HTTP/SQL Monolithe et collections Bruno CLI V3 (AdmissionFlowPostgresTest, InvitationHttpTest, Bruno B1/B2/B4)",
+      "description": "Validation bout-en-bout par vrai serveur HTTP Spring Boot + Workers + PostgreSQL 17 et sous-processus réel Bruno CLI 4.3.0 : cycle complet des 11 opérations Pot, lot atomique de 101 rattachements SELF sans UserId dans le payload durable, Registration/Unlink et survie de propriété EUI des résultats après changement de binding, indépendance temporelle entre résultats terminaux et matérialisation Pot, courses HTTP concurrentes d'acceptation d'invitation sur place unique ou distincte (INV-F, INV-G), et suites Bruno B01..B32, B201..B224 (avec B216 mis à jour pour S1-00) et B401..B404 avec audit SQL d'absence d'orphelins et scan anti-fuite de secrets dans les rapports.",
+      "domainTags": [
+        "e2e-http",
+        "bruno-cli",
+        "invitations",
+        "idempotency-replay"
+      ],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/runtime-monolith/src/test/java/com/kartaguez/pocoma/AdmissionFlowPostgresTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 30,
+          "endLine": 1133,
+          "symbol": "AdmissionFlowPostgresTest"
+        },
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/runtime-monolith/src/test/java/com/kartaguez/pocoma/InvitationHttpTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 12,
+          "endLine": 582,
+          "symbol": "InvitationHttpTest"
+        },
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "scripts/bruno-v3/01 Identity and READ/02 Pot and Balance/B10 forbiddenAndAbsent.bru",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 1,
+          "endLine": 38,
+          "symbol": "B10 forbiddenAndAbsent"
+        },
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "scripts/bruno-v3/02 Admission and Commands/B216 IdentityScopeIsolation.bru",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 1,
+          "endLine": 27,
+          "symbol": "B216 IdentityScopeIsolation"
+        },
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "scripts/bruno-v3/lib/i2-admission.js",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 100,
+          "endLine": 131,
+          "symbol": "i2-admission.js#B210..B219"
+        },
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "scripts/bruno-v3/04 Invitations/B401 JourneyAndVoluntaryDeparture.bru",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 1,
+          "endLine": 27,
+          "symbol": "B401 JourneyAndVoluntaryDeparture"
+        }
+      ],
+      "attributes": {
+        "evidenceKind": "E2E_SCENARIO",
+        "falsifiedProperty": "Une double attribution d'une même place d'invitation (INV-F/INV-G), une survie d'autorité d'un ancien bindingToken après Unlink même sous lag READ forcé (FOR UPDATE sur read_current_binding), une divergence entre code/message 404 d'un Pot étranger et d'un Pot absent (B10), un rejeu créant une seconde complétion, ou une fuite de JWT/bindingToken dans les exports Bruno ferait échouer ces parcours.",
+        "harnessAssumptions": [
+          "AdmissionFlowPostgresTest exécute PocomaRuntimeMonolithApplication (co-hébergement JVM unique en mode wakeup noop) et non les 5 conteneurs séparés T1A.",
+          "Les jetons JWT sont émis localement par une clé RSA éphémère en mémoire (CompositionHttpFixture) sans Keycloak réel (Keycloak n'est exercé que par ./pocoma-local bruno).",
+          "Le rattachement multi-EUI d'un même utilisateur pour tester Unlink d'une autre EUI (B220 / registrationAndUnlinkThroughWorker) est injecté par script SQL interne (complete-historical-link.sql) car la route publique Link a été retirée."
+        ],
+        "testedTargets": [
+          "com.kartaguez.pocoma.PocomaRuntimeMonolithApplication",
+          "com.kartaguez.pocoma.supra.web.write.AdmissionController",
+          "com.kartaguez.pocoma.supra.web.read.ReadController",
+          "com.kartaguez.pocoma.supra.web.read.InvitationController"
+        ],
+        "eliminatedThreatIds": [],
+        "residualGapVsEnvelope": "Dans Maven, ces tests n'exercent ni la séparation réseau des 5 processus JVM T1A, ni NATS réel, ni Keycloak OIDC réel, ni le routage TLS/reverse-proxy/CORS d'un navigateur."
+      }
+    },
+    {
+      "id": "EVD-UNIT-identity-transitions",
+      "stratum": "TRANSVERSE",
+      "kind": "Evidence",
+      "title": "Preuve unitaire des transitions pures d'identité, Registration et Unlink (IdentityTransitionsTest)",
+      "description": "Tests unitaires purs du domaine Identity : création d'un nouveau User et version 1 sur Registration d'une EUI absente, création d'un nouveau User et version v+1 sur Registration d'une EUI libre (déliée), rejet TARGET_ALREADY_BOUND sur EUI déjà liée, Unlink d'une autre EUI du même User avec le seul bindingToken de l'initiateur, conservation permanente du User lors du dernier Unlink, invalidation des anciens tokens et perte immédiate d'autorité lors d'Unlinks croisés, et ArithmeticException à Long.MAX_VALUE.",
+      "domainTags": [
+        "identity-domain",
+        "binding-lifecycle",
+        "unlink-authority"
+      ],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/domain-identity/src/test/java/com/kartaguez/pocoma/domain/identity/IdentityTransitionsTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 23,
+          "endLine": 158,
+          "symbol": "IdentityTransitionsTest"
+        }
+      ],
+      "attributes": {
+        "evidenceKind": "UNIT_TEST",
+        "falsifiedProperty": "La réutilisation d'un ancien PocomaUserId après Unlink + ré-enregistrement, la suppression d'un User au dernier Unlink, l'acceptation d'un Unlink vers un User tiers (TARGET_BOUND_TO_ANOTHER_USER) ou la survie d'un ancien BindingToken après transition ferait échouer la suite.",
+        "harnessAssumptions": [
+          "Snapshots ExternalUserIdentity construits directement en mémoire sans SQL ni génération cryptographique SecureRandom de BindingToken."
+        ],
+        "testedTargets": [
+          "com.kartaguez.pocoma.domain.identity.IdentityTransitions",
+          "com.kartaguez.pocoma.domain.identity.ExternalUserIdentity"
+        ],
+        "eliminatedThreatIds": [],
+        "residualGapVsEnvelope": "Ne teste pas l'acquisition canonique des verrous SQL empêchant deux Unlinks croisés simultanés de réussir tous les deux en parallèle."
+      }
+    },
+    {
+      "id": "EVD-INT-identity-concurrency-and-privileges",
+      "stratum": "TRANSVERSE",
+      "kind": "Evidence",
+      "title": "Tests PostgreSQL de concurrence Identity, ordre canonique UTF-8 des verrous EUI et garde de privilèges WriteSourceRead (IdentityConcurrencyPostgresTest & WriteSourceReadPrivilegesPostgresTest)",
+      "description": "Vérifie sur PostgreSQL 17 : (1) les courses réelles à 2 connexions (observées par PID bloqué) sur double Registration, Unlinks croisés (un seul gagnant, le perdant reçoit INVALID_BINDING sans deadlock), course Link vs Unlink initiateur et création d'ancre v3_eui_authority, ainsi que la concordance stricte entre ExternalUserIdentity.compareKeys (ordre d'octets UTF-8 incluant accents décomposés et surrogates supplémentaires) et ORDER BY COLLATE \"C\" en SQL ; (2) le refus au démarrage par WriteSourceReadPrivileges de tout privilège de mutation (y compris par colonne, groupe NOINHERIT via SET ROLE, fonction SECURITY DEFINER, séquence, vue ou SELECT sur v3_command.binding_token).",
+      "domainTags": [
+        "identity-concurrency",
+        "canonical-lock-order",
+        "deadlock-freedom",
+        "sql-privilege-guard"
+      ],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/infra-postgres-write/src/test/java/com/kartaguez/pocoma/infra/postgres/write/identity/IdentityConcurrencyPostgresTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 17,
+          "endLine": 390,
+          "symbol": "IdentityConcurrencyPostgresTest"
+        },
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/infra-postgres-core/src/test/java/com/kartaguez/pocoma/infra/postgres/core/bootstrap/WriteSourceReadPrivilegesPostgresTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 12,
+          "endLine": 71,
+          "symbol": "WriteSourceReadPrivilegesPostgresTest"
+        }
+      ],
+      "attributes": {
+        "evidenceKind": "INTEGRATION_TEST",
+        "falsifiedProperty": "Un deadlock ou double succès sur Unlinks croisés, une divergence de tri entre compareKeys Java et COLLATE \"C\" PostgreSQL sur Unicode complexe, une création de double User sur Registration concurrente, ou une acceptation par WriteSourceReadPrivileges d'un rôle pouvant muter indirectement WRITE ou lire binding_token ferait échouer ces tests.",
+        "harnessAssumptions": [
+          "Mono-conteneur PostgreSQL 17 local ; courses orchestrées à 2 threads avec barrières déterministes after_lock.",
+          "WriteSourceReadPrivilegesPostgresTest s'exécute sur un mini-schéma synthétique (v3_pot_identity, v3_command) créé par test."
+        ],
+        "testedTargets": [
+          "com.kartaguez.pocoma.infra.postgres.write.identity.JdbcIdentityAuthority",
+          "com.kartaguez.pocoma.infra.postgres.core.bootstrap.WriteSourceReadPrivileges"
+        ],
+        "eliminatedThreatIds": [
+          "THR-DEBT-binding-lock-order-guard"
+        ],
+        "residualGapVsEnvelope": "Protège les privilèges au démarrage du worker (preflight), mais ne détecterait pas un GRANT abusif accordé à chaud en cours d'exécution sans redémarrage du processus (L3/I3 R2)."
+      }
+    },
+    {
+      "id": "EVD-INT-http-auth-opaque404-and-admission",
+      "stratum": "TRANSVERSE",
+      "kind": "Evidence",
+      "title": "Tests d'intégration HTTP d'authentification JWT, masquage 404 opaque, frontières d'octets, saturation A=1 et retrait Link (ReadHttpContractTest, AdmissionHttpTest, LinkRetirementHttpTest)",
+      "description": "Éprouve sur serveur HTTP réel + PostgreSQL 17 : validation stricte JWT RS256 (rejet 401 sans SQL sur absence de Bearer, signature forgée, confusion d'algorithme RS512, mauvais issuer/audience, exp/nbf, absence de sub/auth_time/iat), uniformité stricte des erreurs 404 opaques (même code/message <= 1024 octets et Cache-Control: no-store entre ressource étrangère, binding périmé, Pot supprimé et ID inexistant), distinction 401/404/503 lors d'un REVOKE SELECT sur les tables de résultats (A10-I), cohérence snapshot REPEATABLE READ pendant avancement concurrent Pot+Binding, bornes exactes d'entrée/sortie (64 Kio READ, 256 Kio Command, 16 Kio Identity, 4 Mio sortie, profondeur JSON 8/16), absence de fuite d'identifiants internes dans les DTO/logs PG, saturation A=1 (503) avec restitution après timeout SQL, et fermeture des routes publiques Link.",
+      "domainTags": [
+        "jwt-authentication",
+        "opaque-404-privacy",
+        "transport-bounds",
+        "admission-backpressure"
+      ],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/runtime-web-read/src/test/java/com/kartaguez/pocoma/ReadHttpContractTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 26,
+          "endLine": 296,
+          "symbol": "ReadHttpContractTest"
+        },
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/runtime-web-read/src/test/java/com/kartaguez/pocoma/AdmissionHttpTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 22,
+          "endLine": 438,
+          "symbol": "AdmissionHttpTest"
+        },
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/runtime-web-read/src/test/java/com/kartaguez/pocoma/LinkRetirementHttpTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 15,
+          "endLine": 39,
+          "symbol": "LinkRetirementHttpTest"
+        }
+      ],
+      "attributes": {
+        "evidenceKind": "INTEGRATION_TEST",
+        "falsifiedProperty": "Toute requête SQL exécutée avant validation JWT (401), toute différence distinguable (statut 403 vs 404, code, message, Location) entre un Pot/résultat étranger et un ID inexistant, toute fuite de userId/requesterEui/bindingToken dans les réponses ou logs PostgreSQL, toute fuite de permis après timeout SQL d'admission, ou toute réouverture de l'opération Link ferait échouer ces suites.",
+        "harnessAssumptions": [
+          "AdmissionHttpTest héberge le profil v3-http-admission sur PocomaWebReadApplication (co-hébergement de test WEB READ + WRITE) avec capacité d'admission A=1.",
+          "Serveur JWKS local en mémoire et émetteur JWT Nimbus interne (pas de Keycloak réel ni de rotation JWKS distante).",
+          "Pas de TLS, reverse-proxy ni en-têtes CORS."
+        ],
+        "testedTargets": [
+          "com.kartaguez.pocoma.infra.security.spring.HttpSecurityConfiguration",
+          "com.kartaguez.pocoma.supra.web.read.ReadController",
+          "com.kartaguez.pocoma.supra.web.read.ReadTransport",
+          "com.kartaguez.pocoma.supra.web.write.AdmissionController",
+          "com.kartaguez.pocoma.supra.web.write.AdmissionTransport"
+        ],
+        "eliminatedThreatIds": [],
+        "residualGapVsEnvelope": "En mode S1-00, si l'opacité 404 reste préservée sur GET, POST /commands avec une Idempotency-Key déjà utilisée par un tiers retourne 409 IDEMPOTENCY_CONFLICT (oracle d'existence inter-utilisateurs sur les clés prédictibles). De plus, la collecte externe de logs/APM de production n'est pas couverte (L3/I3 R3)."
+      }
+    },
+    {
+      "id": "EVD-INT-http-read-quota-and-unit-permits",
+      "stratum": "TRANSVERSE",
+      "kind": "Evidence",
+      "title": "Preuves du sémaphore de capacité HTTP/SQL READ, rétention jusqu'à résolution physique et écart Q=2 vs Q=8 (ReadQuotaPostgresTest, ReadTransportUnitTest, ReadActivationSettingsTest)",
+      "description": "Combine trois niveaux de tests sur le contrôle de charge http-read : (1) ReadQuotaPostgresTest sur PostgreSQL 17 réel (sous capacité par défaut Q=2) prouvant le rejet des entrées invalides avant prise de permis, le refus immédiat 503 sans attente à saturation, la rétention du permis jusqu'à expiration du statement_timeout PG ou du write timeout socket lors d'une déconnexion client, l'indépendance des pools HTTP vs Worker et le benchmark mémoire Grand Pot dans une JVM enfant isolée -Xmx512m ; (2) ReadTransportUnitTest vérifiant Q=8 permis concurrents (9e requête -> 503) sur MockHttpServletRequest ; (3) ReadActivationSettingsTest vérifiant statiquement que docker/v3-five-runtimes/http-read.properties configure http-permits=8, sql-permits=8, maximum-pool-size=8.",
+      "domainTags": [
+        "read-backpressure",
+        "semaphore-quota",
+        "memory-safety",
+        "connection-pool-isolation"
+      ],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/runtime-worker-materialize/src/test/java/com/kartaguez/pocoma/runtime/task/ReadQuotaPostgresTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 28,
+          "endLine": 336,
+          "symbol": "ReadQuotaPostgresTest"
+        },
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/supra-web-read/src/test/java/com/kartaguez/pocoma/supra/web/read/ReadTransportUnitTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 18,
+          "endLine": 138,
+          "symbol": "ReadTransportUnitTest#configurableHttpPermitsAllowMoreThanTwoConcurrentRequests"
+        },
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/runtime-worker-materialize/src/test/java/com/kartaguez/pocoma/runtime/task/ReadActivationSettingsTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 221,
+          "endLine": 255,
+          "symbol": "ReadActivationSettingsTest#dockerFiveRuntimesPropertiesRespectNewLeaseAndSemaphoreBounds"
+        },
+        {
+          "sourceKind": "RUNTIME_CONFIG",
+          "repository": "pocoma",
+          "path": "docker/v3-five-runtimes/http-read.properties",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 22,
+          "endLine": 25,
+          "symbol": "pocoma.v3.http.read.http-permits=8",
+          "note": "Configuration déployée T1A : Q=8 (http-permits=8, sql-permits=8, maximum-pool-size=8) alors que ReadTransport.HTTP_PERMITS vaut 2."
+        }
+      ],
+      "attributes": {
+        "evidenceKind": "INTEGRATION_TEST",
+        "falsifiedProperty": "Une consommation de permis/connexion SQL par une requête malformée (400/413/415), une libération prématurée du permis HTTP avant la fin physique de la requête JDBC ou de l'envoi socket, un dépassement de -Xmx512m sous 2 lectures Grand Pot simultanées (Q=2), ou un refus d'accepter 8 requêtes mockées concurrentes dans ReadTransport ferait échouer ces tests.",
+        "harnessAssumptions": [
+          "Tous les tests d'intégration PostgreSQL et le benchmark mémoire -Xmx512m de ReadQuotaPostgresTest tournent exclusivement avec la valeur par défaut Java Q=2 (2 permis HTTP, 2 permis SQL, pool de 2 connexions).",
+          "Le paramètre déployé Q=8 n'est exercé qu'en test unitaire sur MockHttpServletRequest/MockHttpServletResponse sans Tomcat, sans HikariCP, sans PostgreSQL et sans charge utile de 4 Mio."
+        ],
+        "testedTargets": [
+          "com.kartaguez.pocoma.supra.web.read.ReadTransport",
+          "com.kartaguez.pocoma.compose.web.read.ReadHttpConfiguration",
+          "com.kartaguez.pocoma.compose.web.read.ReadFacadeComposition"
+        ],
+        "eliminatedThreatIds": [],
+        "residualGapVsEnvelope": "ANGLE MORT CRITIQUE : la tenue mémoire sous -Xmx512m avec Q=8 requêtes Grand Pot concurrentes (4x la charge mémoire certifiée par ReadQuotaPostgresTest#memoryAndCopies sous Q=2) et la contention de 8 connexions HikariCP simultanées sur PostgreSQL ne sont prouvées par aucun test d'intégration."
+      }
+    },
+    {
+      "id": "EVD-ARCH-hexagonal-and-reactor-guards",
+      "stratum": "TRANSVERSE",
+      "kind": "Evidence",
+      "title": "Suite globale ArchUnit et gouvernance structurelle du réacteur 43 modules et déploiement T1A (app/architecture-tests)",
+      "description": "9 classes de tests structurels vérifiant : pureté des modules domain.* (java.. uniquement, sans java.sql), orientation entrante des ports (y compris ports imbriqués, validée contre des fixtures négatives), isolation stricte entre infra.postgres.write et infra.postgres.read, unicité de SpringAttemptTransactions comme propriétaire transactionnel physique (interdiction de @Transactional, TransactionTemplate, JPA, commit/rollback direct et REQUIRES_NEW dans les writers), neutralité métier d'orchestrator.consumption et supra.polling.consumption, absence des classes V2 retirées et de Link public, conformité exacte et acyclique du graphe Maven à 43 modules / 187 arêtes de production, conservation SHA-256 des 64 migrations SQL, absence d'auto-configuration Spring implicite dans infra-postgres-*, et séparation des principaux SQL + Core NATS sans JetStream dans docker-compose.v3-five-runtimes.yml.",
+      "domainTags": [
+        "hexagonal-architecture",
+        "reactor-governance",
+        "transaction-ownership",
+        "deployment-isolation"
+      ],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/architecture-tests/src/test/java/com/kartaguez/pocoma/architecture/FoundationArchitectureTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 21,
+          "endLine": 212,
+          "symbol": "FoundationArchitectureTest"
+        },
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/architecture-tests/src/test/java/com/kartaguez/pocoma/architecture/HexagonalArchitectureTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 22,
+          "endLine": 356,
+          "symbol": "HexagonalArchitectureTest"
+        },
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/architecture-tests/src/test/java/com/kartaguez/pocoma/architecture/AdmissionArchitectureTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 18,
+          "endLine": 130,
+          "symbol": "AdmissionArchitectureTest"
+        },
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/architecture-tests/src/test/java/com/kartaguez/pocoma/architecture/ConsumptionEngineArchitectureTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 22,
+          "endLine": 523,
+          "symbol": "ConsumptionEngineArchitectureTest"
+        },
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/architecture-tests/src/test/java/com/kartaguez/pocoma/architecture/ConsumptionFoundationArchitectureTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 15,
+          "endLine": 82,
+          "symbol": "ConsumptionFoundationArchitectureTest"
+        },
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/architecture-tests/src/test/java/com/kartaguez/pocoma/architecture/IdentityAuthorityArchitectureTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 20,
+          "endLine": 228,
+          "symbol": "IdentityAuthorityArchitectureTest"
+        },
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/architecture-tests/src/test/java/com/kartaguez/pocoma/architecture/PotExecutionArchitectureTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 11,
+          "endLine": 107,
+          "symbol": "PotExecutionArchitectureTest"
+        },
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/architecture-tests/src/test/java/com/kartaguez/pocoma/architecture/l7/L7ReactorArchitectureTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 17,
+          "endLine": 220,
+          "symbol": "L7ReactorArchitectureTest"
+        },
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/architecture-tests/src/test/java/com/kartaguez/pocoma/architecture/l7/L7DeploymentArchitectureTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 10,
+          "endLine": 63,
+          "symbol": "L7DeploymentArchitectureTest"
+        }
+      ],
+      "attributes": {
+        "evidenceKind": "ARCHITECTURE_TEST",
+        "falsifiedProperty": "L'ajout d'une dépendance Maven non déclarée dans la matrice C01..C43, un cycle inter-modules ou inter-packages domain.pot/infra.postgres, un import Spring/SQL dans domain.* ou engine.*, un couplage entre infra.postgres.write et infra.postgres.read, une ouverture de transaction cachée (@Transactional / TransactionTemplate), ou un partage de rôle SQL entre http-read et les workers dans docker/v3-five-runtimes ferait échouer la gate.",
+        "harnessAssumptions": [
+          "L7ReactorArchitectureTest.compiled() importe directement les fichiers .class depuis app/<module>/target/classes sur disque (sensible aux bytecodes résiduels sans clean).",
+          "Les gardes d'exclusivité SQL (IdentityAuthorityArchitectureTest#l3_canonical_acquisition_is_the_only_eui_writer_path et L7ReactorArchitectureTest#verifyNoMutatorSqlInSourceAdapters) reposent sur des scans textuels/regex de fichiers .java.",
+          "AdmissionArchitectureTest contient une exception explicite autorisant java.sql.Timestamp dans engine.admit.*, et FoundationArchitectureTest conserve encore 16 noms de contrats legacy V2 dans LEGACY_PORT_CONTRACTS.",
+          "Exclue des boucles de feedback locales ordinaires par Reactor_Verification_Policy.md §16-17."
+        ],
+        "testedTargets": [
+          "app/pom.xml",
+          "docker-compose.v3-five-runtimes.yml",
+          "com.kartaguez.pocoma"
+        ],
+        "eliminatedThreatIds": [
+          "THR-DEBT-module-taxonomy-drift"
+        ],
+        "residualGapVsEnvelope": "Les tripwires SQL syntaxiques (DEBT-WA6-02) ne prouvent pas l'absence de mutation par SQL dynamique, CTE UPDATE via queryForList/execute, variation d'espacement/casse ('INSERT INTO v3_eui_authority') ou renommage de variable JdbcTemplate hors {sql, jdbc, named}."
+      }
+    },
+    {
+      "id": "EVD-QUAL-l75-closure-and-local-benchmarks",
+      "stratum": "TRANSVERSE",
+      "kind": "Evidence",
+      "title": "Dossiers de qualification globale L7 / contre-audit L7.5 et campagnes de performance locales T1A (GO_LOCAL_WITH_RESERVES)",
+      "description": "Preuve d'intégration globale non filtrée sur le SHA gelé 424bde2a (1 222/1 222 tests Maven PASS sur les 44 projets du réacteur, 0 skip, 52/52 architecture-tests, 143/143 tests CLI Python, CI GitHub 8/8 jobs verts) combinée aux campagnes de performance locales sur Docker mono-hôte Apple M4 (budget 6,0 CPUs / 5 376 MiB RAM : Pot moyen 1/s p95 = 146-160 ms, Grand Pot 100/2000 1/s p95 = 289 ms, rampe soutenue 35 cmd/s p95 = 134 ms, plateau à 36,83 cmd/s, rattrapage 10 000 commandes en 129,8 s, gain polling à vide -90,5 % tx/s), réconciliant les 522 obligations de certification (492 CURRENT_FULL, 3 HISTORICAL_REUSABLE, 17 LOCAL_ENV_BOUNDED, 7 ACCEPTED_WITH_RESERVE, 1 DEFERRED_TO_L8_INFRA, 2 RETIRED, 0 MISSING).",
+      "domainTags": [
+        "global-qualification",
+        "performance-benchmark",
+        "certification-matrix"
+      ],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "QUALIFICATION_REPORT",
+          "repository": "pocoma",
+          "path": "docs/v3/L7_5_Final_Closure_Dossier.md",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 1,
+          "endLine": 126,
+          "symbol": "GO_LOCAL_WITH_RESERVES"
+        },
+        {
+          "sourceKind": "QUALIFICATION_REPORT",
+          "repository": "pocoma",
+          "path": "docs/v3/L7_Final_Global_Qualification_Dossier.md",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 1,
+          "endLine": 166,
+          "symbol": "L7_LOCAL_CERTIFIED_WITH_RESERVES"
+        },
+        {
+          "sourceKind": "QUALIFICATION_REPORT",
+          "repository": "pocoma",
+          "path": "docs/v3/L7_5_Reservations_Register.md",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 1,
+          "endLine": 64,
+          "symbol": "L7_5_Reservations_Register"
+        }
+      ],
+      "attributes": {
+        "evidenceKind": "BENCHMARK_OR_QUALIFICATION_DOSSIER",
+        "falsifiedProperty": "Tout échec de compilation/test inter-tranches sur les 44 projets Maven du SHA 424bde2a ou tout dépassement local des SLO nominaux à <= 35 cmd/s et rattrapage 10k <= 300 s sur le laboratoire mono-hôte M4 aurait invalidé le verdict GO_LOCAL_WITH_RESERVES.",
+        "harnessAssumptions": [
+          "Exécuté sur le SHA 424bde2a antérieur à l'overlay local non committé S1-00 (qui modifie 22 fichiers d'admission/schéma/tests sur HEAD f52ac322).",
+          "Laboratoire Docker Desktop mono-hôte Apple M4 (6,0 CPUs / 5 376 MiB RAM, PostgreSQL et NATS co-hébergés sur loopback) au lieu de l'infrastructure contractuelle SPEC-09 Configuration A/B (2 x 4 vCPU / 8 GiB + Keycloak isolé)."
+        ],
+        "eliminatedThreatIds": [],
+        "residualGapVsEnvelope": "Ne certifie PAS l'état courant du working tree (overlay S1-00 non repassé par CERTIFICATION), ni la pointe contractuelle 50 cmd/s (plafonnée à 36,83 cmd/s localement), ni les volumes 10k/1M et 100k/10M, ni la HA multi-nœuds, ni TLS/mTLS."
+      }
+    },
+    {
+      "id": "THR-DEBT-sql-append-only-guards",
+      "stratum": "TRANSVERSE",
+      "kind": "ThreatOrFailureMode",
+      "title": "DEBT-WA6-02 (OPEN) : Fragilité syntaxique des tripwires d'ownership SQL et d'append-only dans architecture-tests",
+      "description": "Les gardes d'exclusivité d'écriture et de non-mutation SQL dans architecture-tests reposent sur des recherches de sous-chaînes et d'expressions régulières sur les sources Java (ex. code.contains(\"insert into v3_eui_authority\") sensible à la casse et aux espaces dans IdentityAuthorityArchitectureTest, ou regex omettant UPDATE ... SET via execute/CTE et tout JdbcTemplate nommé autrement que sql/jdbc/named dans L7ReactorArchitectureTest). Une écriture SQL dynamique, concaténée, placée dans une ressource .sql ou utilisant une variante syntaxique échapperait à ces tests. De plus, la fiche de dette pointe encore vers Wa67BindingArchitectureTest et external_identity_binding_facts (V2 retirés).",
+      "domainTags": [
+        "technical-debt",
+        "architecture-guards",
+        "sql-immutability"
+      ],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "DEBT_REGISTER",
+          "repository": "pocoma",
+          "path": "docs/internal/debts/SQL_APPEND_ONLY_GUARDS/Debt.md",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 1,
+          "endLine": 26,
+          "symbol": "DEBT-WA6-02"
+        },
+        {
+          "sourceKind": "DEBT_REGISTER",
+          "repository": "pocoma",
+          "path": "docs/internal/debts/README.md",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 12,
+          "endLine": 12,
+          "symbol": "DEBT-WA6-02"
+        },
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/architecture-tests/src/test/java/com/kartaguez/pocoma/architecture/IdentityAuthorityArchitectureTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 185,
+          "endLine": 197,
+          "symbol": "l3_canonical_acquisition_is_the_only_eui_writer_path"
+        },
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/architecture-tests/src/test/java/com/kartaguez/pocoma/architecture/l7/L7ReactorArchitectureTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 136,
+          "endLine": 144,
+          "symbol": "verifyNoMutatorSqlInSourceAdapters"
+        }
+      ],
+      "attributes": {
+        "severity": "LOW",
+        "debtOrReserveId": "DEBT-WA6-02",
+        "lifecycleState": "OPEN",
+        "threatenedGuaranteeAreas": [
+          "Immutabilité append-only des journaux/faits et séparation statique d'ownership des tables SQL",
+          "Détection précoce en build (hors privilèges PostgreSQL runtime) d'un writer SQL non autorisé"
+        ]
+      }
+    },
+    {
+      "id": "THR-DEBT-binding-lock-order-guard",
+      "stratum": "TRANSVERSE",
+      "kind": "ThreatOrFailureMode",
+      "title": "DEBT-WA6-01 (RESOLVED à portée bornée) : Absence de preuve statique universelle contre les inversions d'ordre de verrous multi-clés",
+      "description": "Dette historique d'ordre des verrous Binding (stream -> authority en V2), marquée RESOLVED par contrôle d'ownership bytecode en V2 puis remplacée en V3 par l'acquisition canonique triée UTF-8 dans JdbcIdentityAuthority.lockInCanonicalOrder et la séquence Identity -> Pot dans ExecutePotCommand. La fiche de clôture reconnaît explicitement que la preuve structurelle ne garantit pas l'absence universelle de deadlocks sur des callbacks multi-clés arbitraires ou du SQL dynamique masqué, et référence encore la classe V2 supprimée BindingLockOwnershipTest.",
+      "domainTags": [
+        "technical-debt",
+        "lock-ordering",
+        "deadlock-risk"
+      ],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "DEBT_REGISTER",
+          "repository": "pocoma",
+          "path": "docs/internal/debts/BINDING_LOCK_ORDER_GUARD/Debt.md",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 1,
+          "endLine": 48,
+          "symbol": "DEBT-WA6-01"
+        },
+        {
+          "sourceKind": "DEBT_REGISTER",
+          "repository": "pocoma",
+          "path": "docs/internal/debts/README.md",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 11,
+          "endLine": 11,
+          "symbol": "DEBT-WA6-01"
+        }
+      ],
+      "attributes": {
+        "severity": "LOW",
+        "debtOrReserveId": "DEBT-WA6-01",
+        "lifecycleState": "RESOLVED_BOUNDED_SCOPE",
+        "threatenedGuaranteeAreas": [
+          "Absence de deadlock transactionnel lors d'opérations concurrentes combinant autorités d'identité et mutations métier"
+        ]
+      }
+    },
+    {
+      "id": "THR-DEBT-takeover-test-flakiness-inconclusive",
+      "stratum": "TRANSVERSE",
+      "kind": "ThreatOrFailureMode",
+      "title": "DEBT-TEST-01 (RESOLVED en test, diagnostic initial INCONCLUSIVE) : Sensibilité temporelle résiduelle des courses d'expiration de bail et takeover",
+      "description": "Suite à un échec intermittent observé sur takeoverFencesStaleWorkerAndConvergesToOneResult (ed4f01c7), le test V2 a été stabilisé par horloge contrôlée et validé sur 836 exécutions PostgreSQL, mais le diagnostic causal de l'incident initial demeure officiellement INCONCLUSIVE (impossible d'exclure rétrospectivement une fenêtre de course réelle). La classe V2 CommandResultConsumptionChainPostgresTest a depuis été retirée en V3, où des sensibilités temporelles analogues ont également affecté i5_r05 et i5_r12 (R-L2-01).",
+      "domainTags": [
+        "technical-debt",
+        "lease-takeover",
+        "temporal-flakiness"
+      ],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "DEBT_REGISTER",
+          "repository": "pocoma",
+          "path": "docs/internal/debts/TAKEOVER_TEST_FLAKINESS/Debt.md",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 1,
+          "endLine": 74,
+          "symbol": "DEBT-TEST-01"
+        },
+        {
+          "sourceKind": "DEBT_REGISTER",
+          "repository": "pocoma",
+          "path": "docs/internal/debts/README.md",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 14,
+          "endLine": 14,
+          "symbol": "DEBT-TEST-01"
+        }
+      ],
+      "attributes": {
+        "severity": "LOW",
+        "debtOrReserveId": "DEBT-TEST-01",
+        "lifecycleState": "RESOLVED_WITH_INCONCLUSIVE_ROOT_CAUSE",
+        "threatenedGuaranteeAreas": [
+          "Fencing déterministe du worker périmé et convergence vers un résultat unique lors d'un takeover sous charge/latence d'ordonnancement"
+        ]
+      }
+    },
+    {
+      "id": "THR-DEBT-module-taxonomy-drift",
+      "stratum": "TRANSVERSE",
+      "kind": "ThreatOrFailureMode",
+      "title": "DEBT-MOD-01 (RESOLVED, documentation décalée V2->V3) : Obsolescence documentaire du registre de taxonomie face au réacteur V3",
+      "description": "La dette architecturale de lisibilité et d'ownership des familles de modules est résolue en code dans V3 par le catalogue normatif à 43 modules vérifié par L7ReactorArchitectureTest (exactCatalogueScopesAndAcyclicReactor). Toutefois, docs/internal/debts/MODULE_TAXONOMY/Debt.md décrit encore l'état historique WP6 à 58 POM enfants et 9 runtimes, et FoundationArchitectureTest conserve encore 16 exceptions textuelles V2 obsolètes dans LEGACY_PORT_CONTRACTS.",
+      "domainTags": [
+        "technical-debt",
+        "module-taxonomy",
+        "documentation-drift"
+      ],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "DEBT_REGISTER",
+          "repository": "pocoma",
+          "path": "docs/internal/debts/MODULE_TAXONOMY/Debt.md",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 1,
+          "endLine": 29,
+          "symbol": "DEBT-MOD-01"
+        },
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/architecture-tests/src/test/java/com/kartaguez/pocoma/architecture/FoundationArchitectureTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 52,
+          "endLine": 70,
+          "symbol": "FoundationArchitectureTest.LEGACY_PORT_CONTRACTS"
+        }
+      ],
+      "attributes": {
+        "severity": "LOW",
+        "debtOrReserveId": "DEBT-MOD-01",
+        "lifecycleState": "RESOLVED",
+        "threatenedGuaranteeAreas": [
+          "Découvrabilité architecturale et alignement documentaire entre registres internes et topologie réelle du réacteur"
+        ]
+      }
+    },
+    {
+      "id": "THR-DEBT-doctor-disk-check-contradiction",
+      "stratum": "TRANSVERSE",
+      "kind": "ThreatOrFailureMode",
+      "title": "DEBT-L7LB-01 (CLOSED en code, CONTRADICTED dans debts/README.md) : Contradiction de statut du contrôle disque préventif pocoma-local doctor",
+      "description": "Le contrôle préventif d'espace disque hôte PRE-DISK (256 Mio / 2 Gio / 4 Gio) dans ./pocoma-local doctor a été implémenté (commit f589d95c), vérifié par test_s6_hardening.py et marqué CLOSED en en-tête de DOCTOR_DISK_CHECK/Debt.md ainsi que dans L7_Final_Global_Qualification_Dossier.md §4.2. Néanmoins, l'index maître docs/internal/debts/README.md (ligne 15) l'affiche toujours au statut OPEN et le corps de DOCTOR_DISK_CHECK/Debt.md (lignes 9-23) affirme encore au présent que doctor() n'effectue pas ce contrôle.",
+      "domainTags": [
+        "technical-debt",
+        "local-cli",
+        "documentary-contradiction"
+      ],
+      "epistemicStatus": "CONTRADICTED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "DEBT_REGISTER",
+          "repository": "pocoma",
+          "path": "docs/internal/debts/README.md",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 15,
+          "endLine": 15,
+          "symbol": "DEBT-L7LB-01 (OPEN)"
+        },
+        {
+          "sourceKind": "DEBT_REGISTER",
+          "repository": "pocoma",
+          "path": "docs/internal/debts/DOCTOR_DISK_CHECK/Debt.md",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 1,
+          "endLine": 23,
+          "symbol": "DEBT-L7LB-01 (CLOSED header vs uncorrected body)"
+        },
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "scripts/local/test_s6_hardening.py",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 351,
+          "endLine": 388,
+          "symbol": "S6HardeningTests.test_doctor_reports_disk_thresholds_and_insufficient_disk_diagnostic"
+        }
+      ],
+      "attributes": {
+        "severity": "LOW",
+        "debtOrReserveId": "DEBT-L7LB-01",
+        "lifecycleState": "RESOLVED_IN_CODE_CONTRADICTED_IN_INDEX",
+        "threatenedGuaranteeAreas": [
+          "Fiabilité du registre des dettes techniques et diagnostic préventif d'installation locale"
+        ]
+      }
+    },
+    {
+      "id": "THR-RES-l8-target-infra-and-50cmds-peak",
+      "stratum": "TRANSVERSE",
+      "kind": "ThreatOrFailureMode",
+      "title": "L74-ENV-01 & RES-L7LB-S6-01 (DEFERRED TO L8) : Non-certification du débit de pointe 50 cmd/s, de Config A/B et des volumes 10k-100k Pots",
+      "description": "Sur le banc Docker mono-hôte Apple M4 (6,0 CPUs / 5 376 MiB RAM), le débit d'écriture plafonne à 36,83 cmd/s (soutenable à 35 cmd/s avec p95 = 134 ms), en deçà de l'exigence contractuelle SPEC-09 F01-C de 50 cmd/s (p95 <= 3 000 ms). Les 13 familles SPEC-09 en Configuration A/B cible (2 x 4 vCPU / 8 GiB + Keycloak isolé F01-F) ainsi que la tenue aux volumes globaux 10 000 Pots / 1 000 000 dépenses et 100 000 Pots / 10 000 000 dépenses ne sont pas démontrées et sont officiellement différées à L8.",
+      "domainTags": [
+        "l8-reservation",
+        "spec-09-performance",
+        "scalability-envelope"
+      ],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "QUALIFICATION_REPORT",
+          "repository": "pocoma",
+          "path": "docs/v3/L7_5_Final_Closure_Dossier.md",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 13,
+          "endLine": 17,
+          "symbol": "Frontière L7 vs L8"
+        },
+        {
+          "sourceKind": "QUALIFICATION_REPORT",
+          "repository": "pocoma",
+          "path": "docs/v3/L7_I4_Anomalies_and_Reservations_Register.md",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 8,
+          "endLine": 8,
+          "symbol": "L74-ENV-01"
+        },
+        {
+          "sourceKind": "QUALIFICATION_REPORT",
+          "repository": "pocoma",
+          "path": "docs/v3/L7_Final_Global_Qualification_Dossier.md",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 75,
+          "endLine": 90,
+          "symbol": "SPEC-09 F01-C / F01-F / F01-I"
+        }
+      ],
+      "attributes": {
+        "severity": "HIGH",
+        "debtOrReserveId": "L74-ENV-01 / RES-L7LB-S6-01",
+        "lifecycleState": "DEFERRED_TO_L8",
+        "threatenedGuaranteeAreas": [
+          "SLO de débit de pointe 50 cmd/s (SPEC-09 F01-C)",
+          "Tenue en volumétrie globale 10k/1M et 100k/10M (indexation, WAL, VACUUM, latence SQL)",
+          "Isolation de performance de l'IdP Keycloak sous charge (F01-F)"
+        ]
+      }
+    },
+    {
+      "id": "THR-RES-l8-ha-tls-secrets-and-nats-cluster",
+      "stratum": "TRANSVERSE",
+      "kind": "ThreatOrFailureMode",
+      "title": "RES-L8-PROD & RES-L7LB-S6-02 (DEFERRED TO L8) : Absence de haute disponibilité multi-nœuds, de clustering NATS et de chiffrement/rotation secrets production",
+      "description": "La topologie qualifiée T1A repose sur une unique instance PostgreSQL partagée, un unique broker Core NATS non clusterisé, une seule instance JVM par rôle worker, des communications inter-conteneurs en clair (sans TLS/mTLS), des mots de passe/clés HMAC statiques locaux et aucune qualification CORS/BFF pour client navigateur.",
+      "domainTags": [
+        "l8-reservation",
+        "high-availability",
+        "transport-security",
+        "secret-management"
+      ],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "QUALIFICATION_REPORT",
+          "repository": "pocoma",
+          "path": "docs/v3/L7_5_Reservations_Register.md",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 61,
+          "endLine": 64,
+          "symbol": "RES-L8-01 / RES-L7LB-S6-02 / RES-L8-PROD"
+        },
+        {
+          "sourceKind": "QUALIFICATION_REPORT",
+          "repository": "pocoma",
+          "path": "docs/v3/L7_Reservations_Register_Updated.md",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 21,
+          "endLine": 23,
+          "symbol": "RES-L7LB-S6-02 / LB-J1-CLIENT"
+        }
+      ],
+      "attributes": {
+        "severity": "HIGH",
+        "debtOrReserveId": "RES-L8-PROD / RES-L7LB-S6-02",
+        "lifecycleState": "DEFERRED_TO_L8",
+        "threatenedGuaranteeAreas": [
+          "Continuité de service (SPOF PostgreSQL, SPOF worker unique par rôle)",
+          "Confidentialité et intégrité réseau inter-nœuds (TLS/mTLS absent)",
+          "Gouvernance et rotation sans coupure des secrets cryptographiques (HMAC admission, clés AES/HMAC invitation, tokens NATS/DB)"
+        ]
+      }
+    },
+    {
+      "id": "THR-RES-partition-lease-240s-recovery-stall",
+      "stratum": "TRANSVERSE",
+      "kind": "ThreatOrFailureMode",
+      "title": "L74-MET-01 & FIND-L2-01 (OPEN) : Gel de reprise jusqu'à ~240 s lors de la perte brutale d'un worker détenant un bail de partition",
+      "description": "Le bail de partition command-worker étant configuré à 240 s (30 s lease / 60 s claim sur materialize workers), tout crash ou perte d'un worker sans drain gracieux suspend le traitement de ses partitions jusqu'à expiration physique du TTL SQL. Lors de l'essai L7.4 E1/E3-05, la reprise n'a pas eu lieu à 60 s (FAIL brut conservé) et n'a été constatée qu'à 238,5 s en E3-06.",
+      "domainTags": [
+        "availability-stall",
+        "lease-ttl",
+        "failover-latency"
+      ],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "QUALIFICATION_REPORT",
+          "repository": "pocoma",
+          "path": "docs/v3/L7_I4_Anomalies_and_Reservations_Register.md",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 11,
+          "endLine": 11,
+          "symbol": "L74-MET-01"
+        },
+        {
+          "sourceKind": "QUALIFICATION_REPORT",
+          "repository": "pocoma",
+          "path": "docs/v3/L7_I1_Residual_Reservations_Register.md",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 15,
+          "endLine": 16,
+          "symbol": "R-L2-01 / R-L2-02"
+        },
+        {
+          "sourceKind": "QUALIFICATION_REPORT",
+          "repository": "pocoma",
+          "path": "docs/v3/L7_I1_Residual_Reservations_Register.md",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 35,
+          "endLine": 35,
+          "symbol": "FIND-L2-01"
+        }
+      ],
+      "attributes": {
+        "severity": "MEDIUM",
+        "debtOrReserveId": "L74-MET-01 / FIND-L2-01 / R-L2-01",
+        "lifecycleState": "OPEN_CHARACTERIZED_LIMIT",
+        "threatenedGuaranteeAreas": [
+          "Fraîcheur et délai de complétion asynchrone des commandes/projections après crash non gracieux d'un worker (~4 minutes de pause)"
+        ]
+      }
+    },
+    {
+      "id": "THR-RES-single-pot-contention-residual-backlog",
+      "stratum": "TRANSVERSE",
+      "kind": "ThreatOrFailureMode",
+      "title": "F01-H / RES-L74-CONTENTION & RES-T1A-BACKLOG-01 (ACCEPTED_WITH_RESERVE) : Résidu non drainé sous forte contention mono-Pot et absence de gain NATS sur backlog massif",
+      "description": "Sous rafale de 120 commandes concurrentes visant un même Pot (c2-contention-1pot), la sûreté est préservée (0 double effet, 0 perte), mais les collisions optimistes et replis de retry laissent 2 à 6 commandes sur 120 non terminées à l'échéance drainageTimeout. Par ailleurs, sur le drainage d'un backlog de 10 000 commandes (RES-T1A-BACKLOG-01), le réveil Core NATS n'apporte aucun gain de débit de résorption (134,92 s avec NATS vs 127,68 s sans NATS).",
+      "domainTags": [
+        "hot-pot-contention",
+        "liveness-degradation",
+        "backlog-drainage"
+      ],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "QUALIFICATION_REPORT",
+          "repository": "pocoma",
+          "path": "docs/v3/L7_5_Reservations_Register.md",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 42,
+          "endLine": 56,
+          "symbol": "F01-H / RES-T1A-BACKLOG-01"
+        },
+        {
+          "sourceKind": "QUALIFICATION_REPORT",
+          "repository": "pocoma",
+          "path": "docs/v3/L7_5_Final_Closure_Dossier.md",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 69,
+          "endLine": 70,
+          "symbol": "RES-T1A-BACKLOG-01"
+        }
+      ],
+      "attributes": {
+        "severity": "MEDIUM",
+        "debtOrReserveId": "F01-H / RES-L74-CONTENTION / RES-T1A-BACKLOG-01",
+        "lifecycleState": "ACCEPTED_WITH_RESERVE",
+        "threatenedGuaranteeAreas": [
+          "Temps de résorption borné sous forte contention d'écritures simultanées sur un même Pot chaud"
+        ]
+      }
+    },
+    {
+      "id": "THR-ANOM-l74-untested-midflight-crash-and-admin-sql",
+      "stratum": "TRANSVERSE",
+      "kind": "ThreatOrFailureMode",
+      "title": "L74-SAFETY-01, L74-ADMIN-01 & L1-F2 : Crash conteneur externe non injecté en plein calcul, audit partiel des voies admin SQL et absence d'exclusion SQL sur intervalles historiques clos",
+      "description": "Trois lacunes de défense en profondeur documentées en T4 : (1) L74-SAFETY-01 : le protocole externe Docker E3 n'a interrompu qu'un worker suspendu après admission, sans crash conteneur externe pendant calcul métier, matérialisation READ ou claim actif (couvert uniquement au niveau sous-processus JVM local dans L73TerminationCrashAndCompositePostgresTest) ; (2) L74-ADMIN-01 : sur 2 704 candidats recensés dans 239 fichiers, l'inventaire de non-purge administrative de consumption_slot derrière discovery_checkpoint n'est pas universellement clos (bien que L73-ADMIN-01 ait désactivé 7 fonctions de purge dans d'anciens scripts de bench) ; (3) L1_F2_Invariant_Matrix.md : PostgreSQL n'applique aucune contrainte SQL d'exclusion (EXCLUDE USING gist) sur les intervalles bitemporels déjà clos [active_from, active_to), si bien qu'une corruption ancienne hors révision ouverte ne bloque pas les mutations WRITE ultérieures.",
+      "domainTags": [
+        "fault-injection-gap",
+        "administrative-sql-bypass",
+        "bitemporal-integrity"
+      ],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "QUALIFICATION_REPORT",
+          "repository": "pocoma",
+          "path": "docs/v3/L7_I4_Anomalies_and_Reservations_Register.md",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 14,
+          "endLine": 19,
+          "symbol": "L74-MET-02..L74-ADMIN-01"
+        },
+        {
+          "sourceKind": "QUALIFICATION_REPORT",
+          "repository": "pocoma",
+          "path": "docs/v3/L7_I3_Completion_Anomalies_and_Gaps_Register.md",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 3,
+          "endLine": 13,
+          "symbol": "L73-ADMIN-01"
+        },
+        {
+          "sourceKind": "QUALIFICATION_REPORT",
+          "repository": "pocoma",
+          "path": "docs/v3/L1_F2_Invariant_Matrix.md",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 14,
+          "endLine": 27,
+          "symbol": "Absence de chevauchement / Portée de détection"
+        }
+      ],
+      "attributes": {
+        "severity": "MEDIUM",
+        "debtOrReserveId": "L74-SAFETY-01 / L74-ADMIN-01 / L1-F2",
+        "lifecycleState": "OPEN_QUALIFICATION_GAP",
+        "threatenedGuaranteeAreas": [
+          "Non-perte de consommables (invariant checkpoint + slots non purgés)",
+          "Non-chevauchement des intervalles historiques bitemporels clos face à une intervention SQL hors protocole"
+        ]
+      }
+    },
+    {
+      "id": "THR-RES-read-advisory-revocation-window-and-partials",
+      "stratum": "TRANSVERSE",
+      "kind": "ThreatOrFailureMode",
+      "title": "SEC-02, A10-F, A10-H & A11-K (ACCEPTED_WITH_RESERVE) : Fenêtre de lecture consultative d'un binding révoqué en WRITE et variantes continues partielles",
+      "description": "En raison du découplage asynchrone CQRS entre v3_eui_authority (WRITE) et read_current_binding (READ), un acteur dont le binding vient d'être révoqué par Unlink en WRITE conserve temporairement la capacité de consulter en lecture (HTTP 200) les projections READ jusqu'à matérialisation de MaterializeCurrentBinding, tandis que toute mutation WRITE est immédiatement rejetée (INVALID_BINDING). Quatre sous-variantes de preuves continues (SEC-02 sur GET /pots/{id} sous verrou read_current_binding, A10-F en séquence Bruno publique complète, A10-H corrélation continue PENDING->terminal, A11-K fenêtre combinée) demeurent qualifiées en ACCEPTED_WITH_RESERVE.",
+      "domainTags": [
+        "eventual-consistency",
+        "revocation-lag",
+        "read-authorization"
+      ],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "QUALIFICATION_REPORT",
+          "repository": "pocoma",
+          "path": "docs/v3/L7_5_Reservations_Register.md",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 16,
+          "endLine": 24,
+          "symbol": "SEC-02 / A10-F / A10-H / A11-K"
+        }
+      ],
+      "attributes": {
+        "severity": "LOW",
+        "debtOrReserveId": "SEC-02 / A10-F / A10-H / A11-K",
+        "lifecycleState": "ACCEPTED_WITH_RESERVE",
+        "threatenedGuaranteeAreas": [
+          "Immédiateté de la révocation des droits de lecture après Unlink (fraîcheur d'autorisation READ)"
+        ]
+      }
+    },
+    {
+      "id": "THR-S100-uncommitted-overlay-and-key-oracle",
+      "stratum": "TRANSVERSE",
+      "kind": "ThreatOrFailureMode",
+      "title": "S1-00 (WORKING TREE OVERLAY) : Oracle inter-locataires sur clés d'idempotence prédictibles, absence de migration SQL d'upgrade et non-qualification globale",
+      "description": "Le chantier S1-00 ('Unicité globale des intentions publiques V3', présent sous forme de 22 fichiers modifiés non committés sur HEAD f52ac322) introduit quatre risques : (1) en indexant scope_key_fingerprint sur la seule Idempotency-Key client tous utilisateurs/familles confondus, un utilisateur B soumettant une clé prédictible déjà utilisée par un utilisateur A reçoit 409 IDEMPOTENCY_CONFLICT (oracle d'existence inter-utilisateurs et possibilité de key-squatting sur clés non aléatoires) ; (2) le schéma WRITE de bootstrap est modifié sur place sans migration d'upgrade (toute base existante doit être détruite et recréée) ; (3) la durée contractuelle de rétention des clés HMAC de comparaison reste non définie ; (4) S1-00 post-date le SHA certifié L7.5 (424bde2a) sans ré-exécution de la gate CERTIFICATION globale, et la suite Python scripts/testing/test_verification.py échoue actuellement (35/36 : 30 tests FOUNDATION découverts contre 28 codés en dur à la ligne 166 depuis l'ajout de SpringAttemptTransactionsAfterCommitTest, lequel manque aussi à la recette filtrée foundation).",
+      "domainTags": [
+        "s1-00",
+        "cross-tenant-oracle",
+        "schema-upgrade-gap",
+        "unqualified-overlay",
+        "verification-tooling-regression"
+      ],
+      "epistemicStatus": "INFERRED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "QUALIFICATION_REPORT",
+          "repository": "pocoma",
+          "path": "docs/v3/S1-00_Global_Intent_Uniqueness_Report.md",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 7,
+          "endLine": 75,
+          "symbol": "S1-00"
+        },
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "scripts/testing/test_verification.py",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 150,
+          "endLine": 184,
+          "symbol": "AuditRegressionTests.test_audit_four_test_counterexample_is_not_complete"
+        },
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "scripts/testing/verification-campaigns.json",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 83,
+          "endLine": 97,
+          "symbol": "recipes.foundation"
+        }
+      ],
+      "attributes": {
+        "severity": "HIGH",
+        "debtOrReserveId": "S1-00",
+        "lifecycleState": "ACTIVE_UNCOMMITTED_OVERLAY",
+        "threatenedGuaranteeAreas": [
+          "Isolation et non-interférence inter-identités à l'admission publique (oracle 409 sur clés non-UUID)",
+          "Compatibilité ascendante des bases PostgreSQL WRITE existantes",
+          "Intégrité de l'outillage de sélection de preuves (test_verification.py en échec sur FOUNDATION)"
+        ]
+      }
+    },
+    {
+      "id": "THR-BLIND-tautological-wakeup-isolation-and-q8-gap",
+      "stratum": "TRANSVERSE",
+      "kind": "ThreatOrFailureMode",
+      "title": "Constat d'audit des tests : Test tautologique d'isolation NATS à l'admission et absence de preuve d'intégration mémoire/SQL sous Q=8",
+      "description": "L'inspection directe du code de test révèle deux angles morts probatoires majeurs : (1) AdmissionWakeupIsolationTest.throwingWakeupPublisherNeverAltersCommittedAdmissionOutcome n'appelle ni AdmissionHttpConfiguration.commandAdmission(...) ni identityAdmission(...) : il instancie une lambda locale contenant son propre try/catch (lignes 41-50), rendant ce test insensible à une suppression accidentelle du try/catch en production ; (2) ReadQuotaPostgresTest valide la tenue mémoire sous -Xmx512m (Grand Pot 100/2000) et le relâchement des connexions exclusivement avec la valeur par défaut Java Q=2 (2 permis HTTP, 2 permis SQL), alors que la topologie déployée T1A (docker/v3-five-runtimes/http-read.properties) configure Q=8 (8 permis HTTP, 8 permis SQL, pool Hikari de 8 connexions), multipliant par 4 l'empreinte mémoire potentielle en pic de lectures concurrentes.",
+      "domainTags": [
+        "verification-blind-spot",
+        "tautological-test",
+        "oom-risk",
+        "config-vs-test-mismatch"
+      ],
+      "epistemicStatus": "INFERRED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/compose-web-write-postgres/src/test/java/com/kartaguez/pocoma/compose/web/write/AdmissionWakeupIsolationTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 19,
+          "endLine": 51,
+          "symbol": "AdmissionWakeupIsolationTest#throwingWakeupPublisherNeverAltersCommittedAdmissionOutcome"
+        },
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "repository": "pocoma",
+          "path": "app/compose-web-write-postgres/src/main/java/com/kartaguez/pocoma/compose/web/write/AdmissionHttpConfiguration.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 293,
+          "endLine": 329,
+          "symbol": "AdmissionHttpConfiguration#commandAdmission / #identityAdmission"
+        },
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/runtime-worker-materialize/src/test/java/com/kartaguez/pocoma/runtime/task/ReadQuotaPostgresTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 146,
+          "endLine": 214,
+          "symbol": "ReadQuotaPostgresTest#memoryAndCopies"
+        },
+        {
+          "sourceKind": "RUNTIME_CONFIG",
+          "repository": "pocoma",
+          "path": "docker/v3-five-runtimes/http-read.properties",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 22,
+          "endLine": 25,
+          "symbol": "pocoma.v3.http.read.http-permits=8"
+        }
+      ],
+      "attributes": {
+        "severity": "MEDIUM",
+        "debtOrReserveId": "AUDIT-BLIND-01 / AUDIT-BLIND-02",
+        "lifecycleState": "UNMITIGATED_TEST_GAP",
+        "threatenedGuaranteeAreas": [
+          "Non-altération du verdict HTTP 202 en cas d'échec de publication de réveil NATS post-commit",
+          "Absence d'OutOfMemoryError sur http-read (-Xmx512m) lors de 8 lectures simultanées de Grands Pots (Q=8)"
+        ]
+      }
+    },
+    {
+      "id": "ASM-HARN-single-postgres-shared-container",
+      "stratum": "TRANSVERSE",
+      "kind": "Assumption",
+      "title": "Hypothèse de harnais : Co-hébergement mono-conteneur PostgreSQL local sur loopback sans partition réseau asymétrique",
+      "description": "Toutes les suites d'intégration Maven (*PostgresTest) et la topologie locale T1A hébergent les bases/schémas WRITE et READ au sein d'un unique serveur PostgreSQL local sur interface loopback (latence sous-milliseconde, pannes tout-ou-rien), et BatchLeaseRenewalPostgresTest utilise même une image postgres:16-alpine avec DDL inline minimal au lieu des migrations Flyway PostgreSQL 17.",
+      "domainTags": [
+        "harness-assumption",
+        "testcontainers",
+        "network-topology"
+      ],
+      "epistemicStatus": "INFERRED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/runtime-worker-materialize/src/test/java/com/kartaguez/pocoma/runtime/task/PotVersionAndBalanceJointIncrementalPostgresTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 49,
+          "endLine": 58,
+          "symbol": "PotVersionAndBalanceJointIncrementalPostgresTest.PG"
+        },
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/infra-postgres-core/src/test/java/com/kartaguez/pocoma/infra/postgres/core/consumption/BatchLeaseRenewalPostgresTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 30,
+          "endLine": 61,
+          "symbol": "BatchLeaseRenewalPostgresTest.POSTGRES"
+        }
+      ],
+      "attributes": {
+        "explicitness": "IMPLICIT"
+      }
+    },
+    {
+      "id": "ASM-HARN-fixture-authority-and-synthetic-short-leases",
+      "stratum": "TRANSVERSE",
+      "kind": "Assumption",
+      "title": "Hypothèse de harnais : Substitution de l'autorité Identity par des fixtures et compression des TTL de baux à 200 ms - 1,5 s",
+      "description": "Pour isoler les preuves et borner la durée d'exécution des tests SQL et de crash, plusieurs harnais remplacent JdbcIdentityPotActorAuthority par un double permissif (FixtureAuthority ou PotActorAuthority anonyme) et substituent aux baux de production (30 s à 240 s) des TTL courts (200 ms à 1,5 s via shortLeaseSettings()) ou des expirations SQL directes.",
+      "domainTags": [
+        "harness-assumption",
+        "test-fixtures",
+        "lease-duration"
+      ],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/infra-postgres-write/src/test/java/com/kartaguez/pocoma/infra/postgres/write/CommandExecutionPostgresTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 106,
+          "endLine": 165,
+          "symbol": "CommandExecutionPostgresTest.FixtureAuthority"
+        },
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/runtime-monolith/src/test/java/com/kartaguez/pocoma/L73TerminationCrashAndCompositePostgresTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 149,
+          "endLine": 163,
+          "symbol": "L73TerminationCrashAndCompositePostgresTest#l2m_c04_k"
+        },
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/runtime-monolith/src/test/java/com/kartaguez/pocoma/L73TerminationCrashAndCompositePostgresTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 252,
+          "endLine": 263,
+          "symbol": "verifyStaleClaimTakeover"
+        }
+      ],
+      "attributes": {
+        "explicitness": "EXPLICIT"
+      }
+    },
+    {
+      "id": "ASM-HARN-local-rsa-jwt-issuer-vs-real-oidc",
+      "stratum": "TRANSVERSE",
+      "kind": "Assumption",
+      "title": "Hypothèse de harnais : Émission JWT RS256 locale en processus au lieu d'un fournisseur OIDC externe dans le réacteur Maven",
+      "description": "Les suites HTTP et Bruno pilotées par Maven (ReadHttpContractTest, AdmissionHttpTest, AdmissionFlowPostgresTest, InvitationHttpTest) signent les jetons JWT avec une paire de clés RSA locale en mémoire et exposent un endpoint JWKS local, sans exercer Keycloak, les délais réseau JWKS, la rotation à chaud de clés IdP ou la dérive d'horloge NTP inter-serveurs.",
+      "domainTags": [
+        "harness-assumption",
+        "oidc-authentication",
+        "jwks"
+      ],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/runtime-web-read/src/test/java/com/kartaguez/pocoma/ReadHttpContractTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 52,
+          "endLine": 75,
+          "symbol": "ReadHttpContractTest#forgedSignature..missingEui"
+        },
+        {
+          "sourceKind": "QUALIFICATION_REPORT",
+          "repository": "pocoma",
+          "path": "docs/v3/L5_I2_Requirement_Evidence_Matrix.md",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 35,
+          "endLine": 35,
+          "symbol": "B2 public : AuthN fournisseur réel non qualifié"
+        }
+      ],
+      "attributes": {
+        "explicitness": "EXPLICIT"
+      }
+    },
+    {
+      "id": "ASM-ENV-trusted-db-admins-and-protocol-compliant-writers",
+      "stratum": "TRANSVERSE",
+      "kind": "Assumption",
+      "title": "Hypothèse d'exploitation : Intégrité de la frontière d'administration PostgreSQL et absence d'écritures SQL hors protocole",
+      "description": "La cohérence bitemporelle des intervalles historiques clos (dépourvus de contrainte SQL EXCLUDE) et l'invariant de complétude de découverte Consumption (absence de purge de consumption_slot derrière discovery_checkpoint) supposent que les super-utilisateurs PostgreSQL, propriétaires de schémas et opérateurs n'exécutent aucune modification ou purge manuelle hors des adaptateurs applicatifs.",
+      "domainTags": [
+        "trust-boundary",
+        "database-administration",
+        "protocol-compliance"
+      ],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "QUALIFICATION_REPORT",
+          "repository": "pocoma",
+          "path": "docs/v3/L1_F2_Invariant_Matrix.md",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 23,
+          "endLine": 27,
+          "symbol": "Portée de détection"
+        },
+        {
+          "sourceKind": "QUALIFICATION_REPORT",
+          "repository": "pocoma",
+          "path": "docs/v3/L7_I1_Residual_Reservations_Register.md",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 21,
+          "endLine": 21,
+          "symbol": "L3/I3 R2, frontière de confiance PG"
+        }
+      ],
+      "attributes": {
+        "explicitness": "EXPLICIT"
+      }
+    },
+    {
+      "id": "ASM-ENV-synchronized-shared-admission-hmac-keys",
+      "stratum": "TRANSVERSE",
+      "kind": "Assumption",
+      "title": "Hypothèse d'exploitation : Partage homogène de la clé HMAC de recherche et rétention indéfinie des clés historiques de comparaison",
+      "description": "L'idempotence d'admission et l'unicité globale S1-00 supposent que toutes les instances http-write connectées à une même base WRITE partagent exactement la même lookup-key HMAC active et conservent l'intégralité des anciennes comparison-keys nécessaires pour vérifier les rejeux historiques (toute clé manquante provoquant un refus 503 fail-closed).",
+      "domainTags": [
+        "key-management",
+        "hmac-admission",
+        "s1-00"
+      ],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "QUALIFICATION_REPORT",
+          "repository": "pocoma",
+          "path": "docs/v3/S1-00_Global_Intent_Uniqueness_Report.md",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 42,
+          "endLine": 46,
+          "symbol": "Conception livrée — partage et rétention des clés"
+        },
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "repository": "pocoma",
+          "path": "app/compose-web-write-postgres/src/main/java/com/kartaguez/pocoma/compose/web/write/AdmissionHttpConfiguration.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 166,
+          "endLine": 188,
+          "symbol": "AdmissionHttpConfiguration#protection"
+        }
+      ],
+      "attributes": {
+        "explicitness": "EXPLICIT"
+      }
+    },
+    {
+      "id": "ASM-ENV-bounded-pot-cardinality-and-single-host-envelope",
+      "stratum": "TRANSVERSE",
+      "kind": "Assumption",
+      "title": "Hypothèse d'enveloppe : Cardinalité d'un Pot bornée sous le plafond de réponse HTTP 4 Mio et débit mono-hôte <= 35 cmd/s",
+      "description": "La disponibilité de lecture HTTP et la qualification locale supposent que la sérialisation complète du manifeste d'un Pot (shareholders + balances + références expenses) demeure <= 4 194 304 octets (ReadTransport.OUTPUT_BYTES, au-delà duquel un Pot valide est refusé en 503), que le nombre d'actionnaires/dépenses reste dans l'ordre du Grand Pot qualifié (100 / 2 000) et que le trafic soutenu local n'excède pas 35 cmd/s.",
+      "domainTags": [
+        "capacity-envelope",
+        "payload-size-bound",
+        "local-qualification"
+      ],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/runtime-web-read/src/test/java/com/kartaguez/pocoma/ReadHttpContractTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 247,
+          "endLine": 257,
+          "symbol": "ReadHttpContractTest#outputByteBoundaries"
+        },
+        {
+          "sourceKind": "QUALIFICATION_REPORT",
+          "repository": "pocoma",
+          "path": "docs/v3/L7_Final_Global_Qualification_Dossier.md",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 10,
+          "endLine": 16,
+          "symbol": "Distinction normative L7 vs L8"
+        }
+      ],
+      "attributes": {
+        "explicitness": "EXPLICIT"
+      }
+    }
+  ],
+  "relations": [
+    {
+      "id": "REL-asm-single-pg-conditions-joint-materialize",
+      "predicate": "conditions",
+      "source": "ASM-HARN-single-postgres-shared-container",
+      "target": "EVD-INT-joint-pot-incremental-materialize",
+      "rationale": "Le test conjoint WRITE->READ partage un seul conteneur PostgreSQL local sans latence WAN ni coupure asymétrique entre WRITE et READ.",
+      "epistemicStatus": "INFERRED",
+      "provenance": [
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/runtime-worker-materialize/src/test/java/com/kartaguez/pocoma/runtime/task/PotVersionAndBalanceJointIncrementalPostgresTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 49,
+          "endLine": 65
+        }
+      ]
+    },
+    {
+      "id": "REL-asm-single-pg-conditions-batch-lease",
+      "predicate": "conditions",
+      "source": "ASM-HARN-single-postgres-shared-container",
+      "target": "EVD-INT-batch-lease-renewal-postgres",
+      "rationale": "Exécuté sur postgres:16-alpine avec DDL inline minimal hors migrations Flyway PostgreSQL 17.",
+      "epistemicStatus": "INFERRED",
+      "provenance": [
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/infra-postgres-core/src/test/java/com/kartaguez/pocoma/infra/postgres/core/consumption/BatchLeaseRenewalPostgresTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 30,
+          "endLine": 61
+        }
+      ]
+    },
+    {
+      "id": "REL-asm-short-leases-conditions-crash-recovery",
+      "predicate": "conditions",
+      "source": "ASM-HARN-fixture-authority-and-synthetic-short-leases",
+      "target": "EVD-INT-crash-recovery-and-read-rebuild",
+      "rationale": "La reprise rapide après SIGKILL dans le test repose sur shortLeaseSettings() (1,5 s) et une PotActorAuthority de fixture, masquant la pause réelle de ~240 s en production.",
+      "epistemicStatus": "DECLARED",
+      "provenance": [
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/runtime-monolith/src/test/java/com/kartaguez/pocoma/L73TerminationCrashAndCompositePostgresTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 149,
+          "endLine": 263
+        }
+      ]
+    },
+    {
+      "id": "REL-asm-short-leases-conditions-pot-finance",
+      "predicate": "conditions",
+      "source": "ASM-HARN-fixture-authority-and-synthetic-short-leases",
+      "target": "EVD-INT-pot-write-finance-history",
+      "rationale": "PotFinancePostgresTest et CommandExecutionPostgresTest utilisent FixtureAuthority (table fixture_actor) au lieu de JdbcIdentityPotActorAuthority.",
+      "epistemicStatus": "DECLARED",
+      "provenance": [
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/infra-postgres-write/src/test/java/com/kartaguez/pocoma/infra/postgres/write/CommandExecutionPostgresTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 106,
+          "endLine": 165
+        }
+      ]
+    },
+    {
+      "id": "REL-asm-local-jwt-conditions-e2e-bruno",
+      "predicate": "conditions",
+      "source": "ASM-HARN-local-rsa-jwt-issuer-vs-real-oidc",
+      "target": "EVD-E2E-monolith-and-bruno-suites",
+      "rationale": "Les parcours E2E Maven et Bruno B2/B4 utilisent un émetteur RSA en processus au lieu d'un serveur OIDC Keycloak réel.",
+      "epistemicStatus": "DECLARED",
+      "provenance": [
+        {
+          "sourceKind": "TEST_CODE",
+          "repository": "pocoma",
+          "path": "app/runtime-monolith/src/test/java/com/kartaguez/pocoma/AdmissionFlowPostgresTest.java",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 905,
+          "endLine": 930
+        }
+      ]
+    },
+    {
+      "id": "REL-asm-local-envelope-conditions-l75-dossier",
+      "predicate": "conditions",
+      "source": "ASM-ENV-bounded-pot-cardinality-and-single-host-envelope",
+      "target": "EVD-QUAL-l75-closure-and-local-benchmarks",
+      "rationale": "Le verdict GO_LOCAL_WITH_RESERVES n'est valide que dans l'enveloppe mono-hôte Apple M4 (<= 35 cmd/s, Pots <= 100/2000, réponses <= 4 Mio) et sur le SHA 424bde2a pré-S1-00.",
+      "epistemicStatus": "DECLARED",
+      "provenance": [
+        {
+          "sourceKind": "QUALIFICATION_REPORT",
+          "repository": "pocoma",
+          "path": "docs/v3/L7_5_Final_Closure_Dossier.md",
+          "revision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+          "startLine": 11,
+          "endLine": 18
+        }
+      ]
+    }
+  ],
+  "activeDebtsAndReservesSummary": [
+    {
+      "id": "DEBT-WA6-02 (SQL_APPEND_ONLY_GUARDS)",
+      "nodeId": "THR-DEBT-sql-append-only-guards",
+      "declaredStatus": "OPEN (LOW)",
+      "actualVerifiedState": "OPEN_AND_DOC_STALE_V2_REFS",
+      "sourcePath": "docs/internal/debts/SQL_APPEND_ONLY_GUARDS/Debt.md:1-26",
+      "summary": "Les gardes statiques d'exclusivité SQL et d'append-only dans architecture-tests restent des tripwires syntaxiques contournables (sensibles à la casse/espaces sur 'insert into v3_eui_authority', regex incomplète sur UPDATE via CTE/execute ou variables JdbcTemplate renommées). La fiche Debt.md pointe encore vers Wa67BindingArchitectureTest (V2 supprimé). L'intégrité effective à l'exécution repose sur les privilèges PostgreSQL (REVOKE UPDATE/DELETE/TRUNCATE) vérifiés par les tests d'intégration.",
+      "threatenedGuarantees": [
+        "Détection statique au build des écritures SQL non autorisées ou des mutations de tables append-only"
+      ]
+    },
+    {
+      "id": "DEBT-WA6-01 (BINDING_LOCK_ORDER_GUARD)",
+      "nodeId": "THR-DEBT-binding-lock-order-guard",
+      "declaredStatus": "RESOLVED (LOW)",
+      "actualVerifiedState": "RESOLVED_IN_BOUNDED_SCOPE_V2_DOC_REFS",
+      "sourcePath": "docs/internal/debts/BINDING_LOCK_ORDER_GUARD/Debt.md:1-48",
+      "summary": "Résolue en V3 par l'unicité de JdbcIdentityAuthority.lockInCanonicalOrder (tri UTF-8 COLLATE \"C\") et l'ordre strict Identity -> Pot dans ExecutePotCommand, couverts par IdentityAuthorityArchitectureTest et IdentityConcurrencyPostgresTest. Toutefois, la fiche Debt.md référence encore BindingLockOwnershipTest (V2 supprimé) et note explicitement l'absence de garantie universelle contre tout deadlock multi-clés ou SQL dynamique.",
+      "threatenedGuarantees": [
+        "Absence universelle de deadlocks SQL hors des chemins canoniques Identity et Pot"
+      ]
+    },
+    {
+      "id": "DEBT-TEST-01 (TAKEOVER_TEST_FLAKINESS)",
+      "nodeId": "THR-DEBT-takeover-test-flakiness-inconclusive",
+      "declaredStatus": "RESOLVED (Historical incident diagnosis: INCONCLUSIVE)",
+      "actualVerifiedState": "RESOLVED_AS_TEST_DEBT_ROOT_CAUSE_INCONCLUSIVE",
+      "sourcePath": "docs/internal/debts/TAKEOVER_TEST_FLAKINESS/Debt.md:1-74",
+      "summary": "Le test V2 intermittent a été stabilisé puis retiré lors de la suppression de V2 ; en V3, le fencing post-attente clock_timestamp() est prouvé par ConsumptionLifecyclePostgresTest#i3_c03_e/g. Cependant, la cause racine de l'échec initial ed4f01c7 n'a jamais été élucidée (INCONCLUSIVE), et des sensibilités d'ordonnancement analogues ont nécessité la mise en quarantaine puis requalification de WorkerResourcesPostgresTest#i5_r05 et #i5_r12.",
+      "threatenedGuarantees": [
+        "Stabilité temporelle de la disponibilité/drainage lors de courses de takeover sous forte contention hôte"
+      ]
+    },
+    {
+      "id": "DEBT-MOD-01 (MODULE_TAXONOMY)",
+      "nodeId": "THR-DEBT-module-taxonomy-drift",
+      "declaredStatus": "RESOLVED (UNRATED)",
+      "actualVerifiedState": "RESOLVED_IN_V3_CODE_STALE_DEBT_DOC",
+      "sourcePath": "docs/internal/debts/MODULE_TAXONOMY/Debt.md:1-29",
+      "summary": "Le réacteur V3 converge vers 43 modules aux frontières strictement contrôlées par L7ReactorArchitectureTest (187 dépendances de production, 0 cycle). Résidu mineur : Debt.md décrit encore l'ancien réacteur WP6 à 58 modules / 9 runtimes et FoundationArchitectureTest conserve 16 exceptions de contrats V2 morts dans LEGACY_PORT_CONTRACTS.",
+      "threatenedGuarantees": [
+        "Lisibilité documentaire de la gouvernance modulaire"
+      ]
+    },
+    {
+      "id": "DEBT-L7LB-01 (DOCTOR_DISK_CHECK)",
+      "nodeId": "THR-DEBT-doctor-disk-check-contradiction",
+      "declaredStatus": "CONTRADICTED (OPEN dans debts/README.md:15 vs CLOSED dans DOCTOR_DISK_CHECK/Debt.md:3)",
+      "actualVerifiedState": "RESOLVED_IN_CODE_CONTRADICTED_IN_DEBT_INDEX",
+      "sourcePath": "docs/internal/debts/DOCTOR_DISK_CHECK/Debt.md:1-23 & docs/internal/debts/README.md:15",
+      "summary": "Le contrôle disque PRE-DISK dans pocoma-local doctor est bien implémenté et testé (scripts/local/test_s6_hardening.py:351-388), mais docs/internal/debts/README.md le liste toujours OPEN et le texte de DOCTOR_DISK_CHECK/Debt.md n'a pas été mis à jour au-delà de la ligne 3.",
+      "threatenedGuarantees": [
+        "Cohérence documentaire du registre des dettes techniques"
+      ]
+    },
+    {
+      "id": "GO_LOCAL_WITH_RESERVES — Report L8 Performance & Volumétrie (L74-ENV-01, RES-L7LB-S6-01)",
+      "nodeId": "THR-RES-l8-target-infra-and-50cmds-peak",
+      "declaredStatus": "DEFERRED_TO_L8 / LOCAL_ENV_BOUNDED",
+      "actualVerifiedState": "OPEN_DEFERRED_TO_L8",
+      "sourcePath": "docs/v3/L7_5_Final_Closure_Dossier.md:11-18 & docs/v3/L7_I4_Anomalies_and_Reservations_Register.md:8",
+      "summary": "Sur Docker mono-hôte M4 (6 CPUs), le débit plafonne à 36,83 cmd/s (< 50 cmd/s SPEC-09 F01-C). Les 17 obligations SPEC-09 sont bornées à l'environnement local, F01-F (Keycloak isolé Config B) est non exécutée, et les volumes 10k Pots / 1M dépenses et 100k Pots / 10M dépenses sont non qualifiés.",
+      "threatenedGuarantees": [
+        "Capacité de pointe 50 cmd/s (SPEC-09 F01-C)",
+        "Passage à l'échelle multi-VM Configuration A/B et volumétrie 10k-100k Pots"
+      ]
+    },
+    {
+      "id": "GO_LOCAL_WITH_RESERVES — Report L8 HA, NATS Cluster, TLS/mTLS & Secrets (RES-L8-PROD, RES-L7LB-S6-02)",
+      "nodeId": "THR-RES-l8-ha-tls-secrets-and-nats-cluster",
+      "declaredStatus": "DEFERRED_TO_L8",
+      "actualVerifiedState": "OPEN_DEFERRED_TO_L8",
+      "sourcePath": "docs/v3/L7_5_Reservations_Register.md:61-64",
+      "summary": "Topologie locale mono-worker par rôle, mono-PostgreSQL sans réplication/failover, Core NATS mono-nœud sans clustering 3 nœuds, absence de TLS/mTLS inter-services, secrets statiques non rotatifs et absence de qualification CORS/BFF SPA.",
+      "threatenedGuarantees": [
+        "Haute disponibilité sans interruption en cas de perte d'hôte ou de base",
+        "Sécurité des flux en transit et rotation sans coupure des secrets cryptographiques"
+      ]
+    },
+    {
+      "id": "Anomalies & Réserves Opérationnelles L7.4 / L7.5 (L74-MET-01, F01-H, RES-T1A-BACKLOG-01, SEC-02, L74-SAFETY-01, L74-ADMIN-01)",
+      "nodeId": "THR-RES-partition-lease-240s-recovery-stall",
+      "declaredStatus": "OPEN / ACCEPTED_WITH_RESERVE",
+      "actualVerifiedState": "OPEN_OPERATIONAL_LIMITS",
+      "sourcePath": "docs/v3/L7_I4_Anomalies_and_Reservations_Register.md:11-19 & docs/v3/L7_5_Reservations_Register.md:16-56",
+      "summary": "Maintien de 7 réserves ACCEPTED_WITH_RESERVE en L7.5 et d'anomalies ouvertes L7.4 : pause de reprise ~238,5 s sur crash worker (bail 240 s, L74-MET-01), 2-6/120 commandes résiduelles au timeout sous forte contention mono-Pot (F01-H), absence de gain NATS sur backlog 10k (RES-T1A-BACKLOG-01), fenêtre consultative READ post-Unlink (SEC-02), absence de crash conteneur Docker externe en plein calcul/READ (L74-SAFETY-01) et inventaire non exhaustif des 2 704 candidats SQL/admin contre une purge hors protocole (L74-ADMIN-01).",
+      "threatenedGuarantees": [
+        "Délai de reprise après crash worker (indisponibilité de partition jusqu'à 240 s)",
+        "Débit de drainage sur Pot chaud",
+        "Révocation synchrone en lecture après Unlink"
+      ]
+    },
+    {
+      "id": "S1-00 — Unicité globale des intentions publiques V3 (Working-tree overlay non committé)",
+      "nodeId": "THR-S100-uncommitted-overlay-and-key-oracle",
+      "declaredStatus": "DELIVERED_LOCALLY_WEB_SLICE_ONLY",
+      "actualVerifiedState": "UNCOMMITTED_OVERLAY_WITH_SECURITY_UPGRADE_AND_TOOLING_GAPS",
+      "sourcePath": "docs/v3/S1-00_Global_Intent_Uniqueness_Report.md:1-75",
+      "summary": "Modifie 22 fichiers au-dessus de HEAD f52ac322 sans nouveau passage de CERTIFICATION globale : introduit un oracle 409 inter-utilisateurs sur les clés d'idempotence globales prédictibles, impose la recréation destructive des bases WRITE existantes (aucune migration Flyway d'upgrade), laisse ouverte la durée de rétention des clés HMAC de comparaison, et coexiste avec un échec actif de scripts/testing/test_verification.py (28 vs 30 tests FOUNDATION).",
+      "threatenedGuarantees": [
+        "Opacité et isolation inter-utilisateurs sur les clés d'idempotence publiques",
+        "Migrabilité sans perte des bases WRITE existantes",
+        "Validité du certificat global L7.5 (obtenu sur 424bde2a avant S1-00)"
+      ]
+    }
+  ],
+  "verificationBlindSpots": [
+    {
+      "id": "BLIND-01",
+      "title": "Test unitaire tautologique sur l'isolation des pannes NATS à l'admission HTTP (AdmissionWakeupIsolationTest)",
+      "severity": "HIGH",
+      "evidencePath": "app/compose-web-write-postgres/src/test/java/com/kartaguez/pocoma/compose/web/write/AdmissionWakeupIsolationTest.java:19-51",
+      "productionTarget": "app/compose-web-write-postgres/src/main/java/com/kartaguez/pocoma/compose/web/write/AdmissionHttpConfiguration.java:293-329",
+      "finding": "AdmissionWakeupIsolationTest affirme vérifier que les exceptions du WakeupPublisher dans AdmissionHttpConfiguration n'altèrent jamais une admission committée, mais n'invoque ni config.commandAdmission(...) ni config.identityAdmission(...) : les lignes 41-50 construisent une lambda locale dans le test avec son propre bloc try/catch. Si le try/catch de production était retiré dans AdmissionHttpConfiguration, ce test resterait vert."
+    },
+    {
+      "id": "BLIND-02",
+      "title": "Décalage Q=2 (testé en intégration/mémoire -Xmx512m) vs Q=8 (déployé en T1A) sur http-read",
+      "severity": "HIGH",
+      "evidencePath": "app/runtime-worker-materialize/src/test/java/com/kartaguez/pocoma/runtime/task/ReadQuotaPostgresTest.java:38-49,146-214",
+      "productionTarget": "docker/v3-five-runtimes/http-read.properties:22-25",
+      "finding": "Toute la qualification PostgreSQL et le benchmark mémoire isolé -Xmx512m (ReadQuotaPostgresTest#memoryAndCopies avec 2 Grands Pots simultanés) s'exécutent avec la constante par défaut Java Q=2 (HTTP_PERMITS=2, SQL_PERMITS=2). Or docker/v3-five-runtimes/http-read.properties déploie http-permits=8, sql-permits=8, maximum-pool-size=8. Q=8 n'est testé qu'à vide sur MockHttpServletRequest (ReadTransportUnitTest) et par lecture statique du fichier .properties (ReadActivationSettingsTest) : aucune preuve ne vérifie que 8 sérialisations concurrentes de Grands Pots (~4 Mio chacun + vues JDBC/DTO) tiennent dans -Xmx512m sans OutOfMemoryError."
+    },
+    {
+      "id": "BLIND-03",
+      "title": "Aucune contrainte d'exclusion SQL PostgreSQL contre le chevauchement d'intervalles bitemporels déjà clos",
+      "severity": "MEDIUM",
+      "evidencePath": "docs/v3/L1_F2_Invariant_Matrix.md:14,23-27",
+      "productionTarget": "app/infra-postgres-write/src/main/resources/db/write/migration/V1__initial_schema.sql",
+      "finding": "PostgreSQL garantit au plus une révision ouverte par composante (index UNIQUE partiel active_to IS NULL), mais ne possède aucune contrainte EXCLUDE USING gist empêchant deux intervalles historiques fermés [active_from, active_to) de se chevaucher. Les préconditions WRITE ne vérifiant que l'ouverte courante et son prédécesseur immédiat, une corruption historique ancienne n'est détectable que hors ligne par l'utilitaire de test verifyHistory()."
+    },
+    {
+      "id": "BLIND-04",
+      "title": "Duplication de la logique métier de sûreté dans le harnais unitaire RenewalServiceLeaseRetryTest et DDL PostgreSQL 16 ad hoc dans BatchLeaseRenewalPostgresTest",
+      "severity": "MEDIUM",
+      "evidencePath": "app/supra-polling-consumption/src/test/java/com/kartaguez/pocoma/supra/polling/consumption/RenewalServiceLeaseRetryTest.java:127-194",
+      "productionTarget": "app/infra-postgres-core/src/test/java/com/kartaguez/pocoma/infra/postgres/core/consumption/BatchLeaseRenewalPostgresTest.java:30-61",
+      "finding": "RenewalServiceLeaseRetryTest réimplémente localement ConsumptionSafety.retryOrExpireLease dans une méthode privée retrySafety() (une régression dans ConsumptionSafety ne ferait pas échouer ce test unitaire), tandis que BatchLeaseRenewalPostgresTest teste renewBatch sur postgres:16-alpine avec un CREATE TABLE minimaliste au lieu du schéma Flyway PostgreSQL 17 et du rôle SQL restreint."
+    },
+    {
+      "id": "BLIND-05",
+      "title": "Compression artificielle des baux (1,5 s vs 240 s) et oracle permissif (CLAIM_LOST || COMMITTED) dans les tests de crash/takeover",
+      "severity": "MEDIUM",
+      "evidencePath": "app/runtime-monolith/src/test/java/com/kartaguez/pocoma/L73TerminationCrashAndCompositePostgresTest.java:240-264",
+      "productionTarget": "docs/v3/L7_I4_Anomalies_and_Reservations_Register.md:11",
+      "finding": "Les tests Java de crash SIGKILL utilisent shortLeaseSettings() (1,5 s) et une PotActorAuthority factice, ce qui valide l'atomicité mais masque le gel opérationnel de ~240 s en cas de perte d'un worker réel (L74-MET-01). En outre, verifyStaleClaimTakeover (lignes 259-263) accepte CLAIM_LOST ou COMMITTED pour le worker périmé (la preuve stricte de CLAIM_LOST reposant uniquement sur ConsumptionLifecyclePostgresTest)."
+    },
+    {
+      "id": "BLIND-06",
+      "title": "Régression active de scripts/testing/test_verification.py et omission de SpringAttemptTransactionsAfterCommitTest dans la recette filtrée foundation",
+      "severity": "MEDIUM",
+      "evidencePath": "scripts/testing/test_verification.py:150-184",
+      "productionTarget": "scripts/testing/verification-campaigns.json:83-97",
+      "finding": "Depuis l'ajout de SpringAttemptTransactionsAfterCommitTest (2 tests) dans infra-tx-spring lors du lot T1A/NATS, la recette filtrée 'foundation' dans verification-campaigns.json n'inclut pas cette classe (restée à 28 invocations) tandis que la découverte effective de la tranche FOUNDATION en trouve 30, faisant échouer AuditRegressionTests.test_audit_four_test_counterexample_is_not_complete (35/36 PASS relevé dans S1-00_Global_Intent_Uniqueness_Report.md)."
+    },
+    {
+      "id": "BLIND-07",
+      "title": "Dépendance de L7ReactorArchitectureTest aux fichiers compilés sur disque target/classes et tripwires SQL regex incomplets",
+      "severity": "LOW",
+      "evidencePath": "app/architecture-tests/src/test/java/com/kartaguez/pocoma/architecture/l7/L7ReactorArchitectureTest.java:94-98,136-144",
+      "productionTarget": "app/architecture-tests/src/test/java/com/kartaguez/pocoma/architecture/IdentityAuthorityArchitectureTest.java:185-197",
+      "finding": "L7ReactorArchitectureTest.compiled() lit directement app/<module>/target/classes sur le système de fichiers (exposant l'analyse bytecode aux classes obsolètes lors de builds incrémentaux sans clean), et les scans textuels de non-mutation SQL omettent les variantes de casse/espacement, les CTE UPDATE via query/execute et tout JdbcTemplate dont l'identifiant diffère de sql/jdbc/named."
+    }
+  ]
+}

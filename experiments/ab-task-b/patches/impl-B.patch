@@ -1,0 +1,1310 @@
+diff --git a/app/compose-web-read-postgres/src/main/java/com/kartaguez/pocoma/compose/web/read/ReadFacadeComposition.java b/app/compose-web-read-postgres/src/main/java/com/kartaguez/pocoma/compose/web/read/ReadFacadeComposition.java
+index 55f6b688..e68abcc9 100644
+--- a/app/compose-web-read-postgres/src/main/java/com/kartaguez/pocoma/compose/web/read/ReadFacadeComposition.java
++++ b/app/compose-web-read-postgres/src/main/java/com/kartaguez/pocoma/compose/web/read/ReadFacadeComposition.java
+@@ -16,6 +16,7 @@ import com.kartaguez.pocoma.contract.readquery.ReadPotResult;
+ import com.kartaguez.pocoma.contract.readquery.ReadPotResult.Expense;
+ import com.kartaguez.pocoma.contract.readquery.ReadPotResult.ExpenseRef;
+ import com.kartaguez.pocoma.contract.readquery.ReadPotResult.Pot;
++import com.kartaguez.pocoma.contract.readquery.ReadPotResult.SettlementProposal;
+ import com.kartaguez.pocoma.domain.identity.ExternalIdentity;
+ import com.kartaguez.pocoma.domain.projection.CommandTerminalResult;
+ import com.kartaguez.pocoma.domain.projection.IdentityTerminalResult;
+@@ -209,6 +210,14 @@ public final class ReadFacadeComposition {
+             return pot.balance(e, t, i, v, c);
+         }
+ 
++        public ReadPotResult<SettlementProposal> currentSettlementProposals(ExternalIdentity e, String t, UUID i, long v, RecoveryReadContext c) {
++            return pot.currentSettlementProposals(e, t, i, v, c);
++        }
++
++        public ReadPotResult<SettlementProposal> settlementProposalsAt(ExternalIdentity e, String t, UUID i, long v, RecoveryReadContext c) {
++            return pot.settlementProposalsAt(e, t, i, v, c);
++        }
++
+         public ReadPotResult<List<Expense>> expenses(ExternalIdentity e, String t, UUID i, long v, List<ExpenseRef> refs, RecoveryReadContext c) {
+             return pot.expenses(e, t, i, v, refs, c);
+         }
+diff --git a/app/contract-read-query/src/main/java/com/kartaguez/pocoma/contract/readquery/PotRead.java b/app/contract-read-query/src/main/java/com/kartaguez/pocoma/contract/readquery/PotRead.java
+index 8b3a134a..8daff459 100644
+--- a/app/contract-read-query/src/main/java/com/kartaguez/pocoma/contract/readquery/PotRead.java
++++ b/app/contract-read-query/src/main/java/com/kartaguez/pocoma/contract/readquery/PotRead.java
+@@ -6,6 +6,7 @@ import java.util.UUID;
+ import com.kartaguez.pocoma.contract.readquery.ReadPotResult.Expense;
+ import com.kartaguez.pocoma.contract.readquery.ReadPotResult.ExpenseRef;
+ import com.kartaguez.pocoma.contract.readquery.ReadPotResult.Pot;
++import com.kartaguez.pocoma.contract.readquery.ReadPotResult.SettlementProposal;
+ import com.kartaguez.pocoma.domain.identity.ExternalIdentity;
+ import com.kartaguez.pocoma.domain.identity.ExternalUserIdentity;
+ import com.kartaguez.pocoma.domain.projection.PotBalance;
+@@ -16,6 +17,8 @@ public interface PotRead {
+         ReadPotResult<Pot> current(ExternalIdentity eui, String token, UUID id, long minimum);
+         ReadPotResult<Pot> at(ExternalIdentity eui, String token, UUID id, long version);
+         ReadPotResult<PotBalance> balance(ExternalIdentity eui, String token, UUID id, long version);
++        ReadPotResult<SettlementProposal> currentSettlementProposals(ExternalIdentity eui, String token, UUID id, long minimum);
++        ReadPotResult<SettlementProposal> settlementProposalsAt(ExternalIdentity eui, String token, UUID id, long version);
+         ReadPotResult<List<Expense>> expenses(ExternalIdentity eui, String token, UUID id, long version, List<ExpenseRef> references);
+         ReadPotResult<List<UUID>> visible(ExternalIdentity eui, String token, UUID after, int limit);
+     }
+diff --git a/app/contract-read-query/src/main/java/com/kartaguez/pocoma/contract/readquery/ReadPotResult.java b/app/contract-read-query/src/main/java/com/kartaguez/pocoma/contract/readquery/ReadPotResult.java
+index 993bfcf3..026dbdf5 100644
+--- a/app/contract-read-query/src/main/java/com/kartaguez/pocoma/contract/readquery/ReadPotResult.java
++++ b/app/contract-read-query/src/main/java/com/kartaguez/pocoma/contract/readquery/ReadPotResult.java
+@@ -77,4 +77,19 @@ public sealed interface ReadPotResult<T> {
+             participants = List.copyOf(participants);
+         }
+     }
++
++    record SettlementTransfer(UUID payerId, UUID payeeId, Fraction amount) {
++        public SettlementTransfer {
++            Objects.requireNonNull(payerId);
++            Objects.requireNonNull(payeeId);
++            Objects.requireNonNull(amount);
++        }
++    }
++
++    record SettlementProposal(UUID potId, List<SettlementTransfer> transfers) {
++        public SettlementProposal {
++            Objects.requireNonNull(potId);
++            transfers = List.copyOf(transfers);
++        }
++    }
+ }
+diff --git a/app/contract-read-query/src/main/java/com/kartaguez/pocoma/contract/readquery/SnapshotRead.java b/app/contract-read-query/src/main/java/com/kartaguez/pocoma/contract/readquery/SnapshotRead.java
+index d09075e5..f29cc93f 100644
+--- a/app/contract-read-query/src/main/java/com/kartaguez/pocoma/contract/readquery/SnapshotRead.java
++++ b/app/contract-read-query/src/main/java/com/kartaguez/pocoma/contract/readquery/SnapshotRead.java
+@@ -11,6 +11,8 @@ public interface SnapshotRead {
+     ReadPotResult<Pot> current(ExternalIdentity eui,String token,UUID id,long minimum,RecoveryReadContext context);
+     ReadPotResult<Pot> at(ExternalIdentity eui,String token,UUID id,long version,RecoveryReadContext context);
+     ReadPotResult<PotBalance> balance(ExternalIdentity eui,String token,UUID id,long version,RecoveryReadContext context);
++    ReadPotResult<SettlementProposal> currentSettlementProposals(ExternalIdentity eui,String token,UUID id,long minimum,RecoveryReadContext context);
++    ReadPotResult<SettlementProposal> settlementProposalsAt(ExternalIdentity eui,String token,UUID id,long version,RecoveryReadContext context);
+     ReadPotResult<List<Expense>> expenses(ExternalIdentity eui,String token,UUID id,long version,List<ExpenseRef> refs,RecoveryReadContext context);
+     ReadPotResult<List<UUID>> visible(ExternalIdentity eui,String token,UUID after,int limit,RecoveryReadContext context);
+     BindingRead.Answer binding(ExternalIdentity eui,long minimum,RecoveryReadContext context);
+diff --git a/app/domain-pot/src/main/java/com/kartaguez/pocoma/domain/pot/SettlementProposalCalculator.java b/app/domain-pot/src/main/java/com/kartaguez/pocoma/domain/pot/SettlementProposalCalculator.java
+new file mode 100644
+index 00000000..5772cae1
+--- /dev/null
++++ b/app/domain-pot/src/main/java/com/kartaguez/pocoma/domain/pot/SettlementProposalCalculator.java
+@@ -0,0 +1,90 @@
++package com.kartaguez.pocoma.domain.pot;
++
++import com.kartaguez.pocoma.domain.pot.value.Fraction;
++import com.kartaguez.pocoma.domain.pot.value.id.ShareholderId;
++
++import java.util.ArrayList;
++import java.util.Comparator;
++import java.util.List;
++import java.util.Map;
++import java.util.Objects;
++import java.util.PriorityQueue;
++
++/**
++ * Deterministic exact rational settlement proposal calculator.
++ *
++ * <p>Uses a greedy largest-debtor-to-largest-creditor matching in O(N log N) time, producing at
++ * most k - 1 <= N - 1 transfers (where k is the number of non-zero balances) with exact rational
++ * conservation and no monetary rounding.
++ */
++public final class SettlementProposalCalculator {
++    private static final Comparator<Entry> HEAP_ORDER =
++            Comparator.comparing(Entry::amount, Comparator.reverseOrder())
++                    .thenComparing(e -> e.id().value().toString());
++
++    private static final Comparator<SettlementTransfer> OUTPUT_ORDER =
++            Comparator.comparing((SettlementTransfer t) -> t.payerId().value().toString())
++                    .thenComparing(t -> t.payeeId().value().toString());
++
++    private record Entry(ShareholderId id, Fraction amount) {}
++
++    private SettlementProposalCalculator() {}
++
++    public static List<SettlementTransfer> propose(PotBalanceCalculator.Balances balances) {
++        Objects.requireNonNull(balances, "balances required");
++        return propose(balances.values());
++    }
++
++    public static List<SettlementTransfer> propose(Map<ShareholderId, Fraction> balances) {
++        Objects.requireNonNull(balances, "balances required");
++        var debtors = new PriorityQueue<Entry>(HEAP_ORDER);
++        var creditors = new PriorityQueue<Entry>(HEAP_ORDER);
++        Fraction sum = Fraction.ZERO;
++
++        for (var entry : balances.entrySet()) {
++            ShareholderId id = Objects.requireNonNull(entry.getKey(), "shareholderId required");
++            Fraction balance = Objects.requireNonNull(entry.getValue(), "balance required");
++            sum = sum.add(balance);
++            int sign = balance.numerator().signum();
++            if (sign < 0) {
++                debtors.add(new Entry(id, Fraction.ZERO.subtract(balance)));
++            } else if (sign > 0) {
++                creditors.add(new Entry(id, balance));
++            }
++        }
++
++        if (sum.numerator().signum() != 0) {
++            throw new IllegalArgumentException("Unbalanced vector");
++        }
++        if (debtors.isEmpty() && creditors.isEmpty()) {
++            return List.of();
++        }
++
++        var transfers = new ArrayList<SettlementTransfer>(debtors.size() + creditors.size());
++        while (!debtors.isEmpty() && !creditors.isEmpty()) {
++            Entry debtor = debtors.poll();
++            Entry creditor = creditors.poll();
++            Fraction transferAmount =
++                    debtor.amount().compareTo(creditor.amount()) <= 0
++                            ? debtor.amount()
++                            : creditor.amount();
++            transfers.add(new SettlementTransfer(debtor.id(), creditor.id(), transferAmount));
++
++            Fraction debtRemainder = debtor.amount().subtract(transferAmount);
++            if (debtRemainder.numerator().signum() > 0) {
++                debtors.add(new Entry(debtor.id(), debtRemainder));
++            }
++            Fraction creditRemainder = creditor.amount().subtract(transferAmount);
++            if (creditRemainder.numerator().signum() > 0) {
++                creditors.add(new Entry(creditor.id(), creditRemainder));
++            }
++        }
++
++        if (!debtors.isEmpty() || !creditors.isEmpty()) {
++            throw new IllegalStateException("Unbalanced settlement remainder");
++        }
++
++        transfers.sort(OUTPUT_ORDER);
++        return List.copyOf(transfers);
++    }
++}
+diff --git a/app/domain-pot/src/main/java/com/kartaguez/pocoma/domain/pot/SettlementTransfer.java b/app/domain-pot/src/main/java/com/kartaguez/pocoma/domain/pot/SettlementTransfer.java
+new file mode 100644
+index 00000000..cf4260fd
+--- /dev/null
++++ b/app/domain-pot/src/main/java/com/kartaguez/pocoma/domain/pot/SettlementTransfer.java
+@@ -0,0 +1,21 @@
++package com.kartaguez.pocoma.domain.pot;
++
++import com.kartaguez.pocoma.domain.pot.value.Fraction;
++import com.kartaguez.pocoma.domain.pot.value.id.ShareholderId;
++
++import java.util.Objects;
++
++/** Exact, strictly positive proposed reimbursement transfer between two distinct shareholders. */
++public record SettlementTransfer(ShareholderId payerId, ShareholderId payeeId, Fraction amount) {
++    public SettlementTransfer {
++        Objects.requireNonNull(payerId, "payerId required");
++        Objects.requireNonNull(payeeId, "payeeId required");
++        Objects.requireNonNull(amount, "amount required");
++        if (payerId.equals(payeeId)) {
++            throw new IllegalArgumentException("payerId and payeeId must be distinct");
++        }
++        if (amount.numerator().signum() <= 0) {
++            throw new IllegalArgumentException("transfer amount must be strictly positive");
++        }
++    }
++}
+diff --git a/app/domain-pot/src/test/java/com/kartaguez/pocoma/domain/pot/SettlementProposalCalculatorTest.java b/app/domain-pot/src/test/java/com/kartaguez/pocoma/domain/pot/SettlementProposalCalculatorTest.java
+new file mode 100644
+index 00000000..33dd60da
+--- /dev/null
++++ b/app/domain-pot/src/test/java/com/kartaguez/pocoma/domain/pot/SettlementProposalCalculatorTest.java
+@@ -0,0 +1,187 @@
++package com.kartaguez.pocoma.domain.pot;
++
++import static org.junit.jupiter.api.Assertions.*;
++
++import com.kartaguez.pocoma.domain.pot.value.Fraction;
++import com.kartaguez.pocoma.domain.pot.value.id.PotId;
++import com.kartaguez.pocoma.domain.pot.value.id.ShareholderId;
++import java.math.BigInteger;
++import java.util.ArrayList;
++import java.util.Collections;
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Map;
++import java.util.Random;
++import java.util.UUID;
++import org.junit.jupiter.api.Test;
++
++class SettlementProposalCalculatorTest {
++    private static ShareholderId sid(long n) {
++        return new ShareholderId(
++                UUID.fromString(
++                        "00000000-0000-0000-0000-"
++                                + String.format(java.util.Locale.ROOT, "%012d", n)));
++    }
++
++    @Test
++    void twoParticipantsAndIrreducibleThreeParticipants() {
++        var s1 = sid(1);
++        var s2 = sid(2);
++        var s3 = sid(3);
++
++        var two =
++                SettlementProposalCalculator.propose(
++                        Map.of(s1, new Fraction(10, 3), s2, new Fraction(-10, 3)));
++        assertEquals(List.of(new SettlementTransfer(s2, s1, new Fraction(10, 3))), two);
++
++        var three =
++                SettlementProposalCalculator.propose(
++                        Map.of(
++                                s1, new Fraction(100, 3),
++                                s2, new Fraction(-50, 3),
++                                s3, new Fraction(-50, 3)));
++        assertEquals(
++                List.of(
++                        new SettlementTransfer(s2, s1, new Fraction(50, 3)),
++                        new SettlementTransfer(s3, s1, new Fraction(50, 3))),
++                three);
++        assertAlgebraicConformance(
++                Map.of(
++                        s1, new Fraction(100, 3),
++                        s2, new Fraction(-50, 3),
++                        s3, new Fraction(-50, 3)),
++                three);
++    }
++
++    @Test
++    void balancedPotSingleParticipantAndDeletedZeroShareholderProduceNoOrFilteredTransfers() {
++        var s1 = sid(1);
++        var s2 = sid(2);
++        var deleted = sid(3);
++
++        assertTrue(SettlementProposalCalculator.propose(Map.of()).isEmpty());
++        assertTrue(SettlementProposalCalculator.propose(Map.of(s1, Fraction.ZERO)).isEmpty());
++        assertTrue(
++                SettlementProposalCalculator.propose(Map.of(s1, Fraction.ZERO, s2, Fraction.ZERO))
++                        .isEmpty());
++
++        var balances =
++                new PotBalanceCalculator.Balances(
++                        new PotId(UUID.randomUUID()),
++                        1L,
++                        Map.of(
++                                s1, new Fraction(7, 4),
++                                s2, new Fraction(-7, 4),
++                                deleted, Fraction.ZERO));
++        var transfers = SettlementProposalCalculator.propose(balances);
++        assertEquals(List.of(new SettlementTransfer(s2, s1, new Fraction(7, 4))), transfers);
++        assertTrue(
++                transfers.stream()
++                        .noneMatch(
++                                t -> t.payerId().equals(deleted) || t.payeeId().equals(deleted)));
++    }
++
++    @Test
++    void multiDebtorMultiCreditorHundredParticipantsAndLargeBigIntegersPreserveAlgebraicConformance() {
++        var balances = new LinkedHashMap<ShareholderId, Fraction>();
++        var rng = new Random(20260401L);
++        var largeBase = BigInteger.TEN.pow(30);
++        Fraction running = Fraction.ZERO;
++        for (int i = 1; i < 100; i++) {
++            var num = largeBase.add(BigInteger.valueOf(rng.nextInt(10_000) - 5_000));
++            if (i % 2 == 0) {
++                num = num.negate();
++            }
++            var den = BigInteger.valueOf(rng.nextInt(17) + 1);
++            var f = new Fraction(num, den);
++            balances.put(sid(i), f);
++            running = running.add(f);
++        }
++        balances.put(sid(100), Fraction.ZERO.subtract(running));
++
++        var transfers = SettlementProposalCalculator.propose(balances);
++        assertAlgebraicConformance(balances, transfers);
++    }
++
++    @Test
++    void permutationInvarianceAndTieBreakingAreStrictlyDeterministic() {
++        var s1 = sid(1);
++        var s2 = sid(2);
++        var s3 = sid(3);
++        var s4 = sid(4);
++        var s5 = sid(5);
++        var s6 = sid(6);
++
++        var entries =
++                new ArrayList<>(
++                        List.of(
++                                Map.entry(s1, new Fraction(10, 3)),
++                                Map.entry(s2, new Fraction(10, 3)),
++                                Map.entry(s3, new Fraction(5, 3)),
++                                Map.entry(s4, new Fraction(-10, 3)),
++                                Map.entry(s5, new Fraction(-10, 3)),
++                                Map.entry(s6, new Fraction(-5, 3))));
++
++        var baselineMap = new LinkedHashMap<ShareholderId, Fraction>();
++        entries.forEach(e -> baselineMap.put(e.getKey(), e.getValue()));
++        var baseline = SettlementProposalCalculator.propose(baselineMap);
++        assertAlgebraicConformance(baselineMap, baseline);
++
++        var rng = new Random(42L);
++        for (int trial = 0; trial < 25; trial++) {
++            Collections.shuffle(entries, rng);
++            var permuted = new LinkedHashMap<ShareholderId, Fraction>();
++            entries.forEach(e -> permuted.put(e.getKey(), e.getValue()));
++            assertEquals(baseline, SettlementProposalCalculator.propose(permuted));
++        }
++    }
++
++    @Test
++    void invalidInputsAndTransferInvariantsAreRejected() {
++        var s1 = sid(1);
++        var s2 = sid(2);
++
++        assertThrows(
++                NullPointerException.class,
++                () -> SettlementProposalCalculator.propose((Map<ShareholderId, Fraction>) null));
++        assertThrows(
++                NullPointerException.class,
++                () -> SettlementProposalCalculator.propose((PotBalanceCalculator.Balances) null));
++        assertThrows(
++                IllegalArgumentException.class,
++                () ->
++                        SettlementProposalCalculator.propose(
++                                Map.of(s1, new Fraction(1, 2), s2, new Fraction(-1, 3))));
++        assertThrows(
++                IllegalArgumentException.class,
++                () -> new SettlementTransfer(s1, s1, new Fraction(1, 1)));
++        assertThrows(
++                IllegalArgumentException.class, () -> new SettlementTransfer(s1, s2, Fraction.ZERO));
++        assertThrows(
++                IllegalArgumentException.class,
++                () -> new SettlementTransfer(s1, s2, new Fraction(-1, 2)));
++    }
++
++    private static void assertAlgebraicConformance(
++            Map<ShareholderId, Fraction> balances, List<SettlementTransfer> transfers) {
++        long nonZero =
++                balances.values().stream().filter(f -> f.numerator().signum() != 0).count();
++        if (nonZero == 0) {
++            assertTrue(transfers.isEmpty());
++        } else {
++            assertTrue(
++                    transfers.size() <= nonZero - 1,
++                    "Expected at most " + (nonZero - 1) + " transfers, got " + transfers.size());
++        }
++
++        var net = new LinkedHashMap<ShareholderId, Fraction>();
++        balances.keySet().forEach(id -> net.put(id, Fraction.ZERO));
++        for (var transfer : transfers) {
++            assertNotEquals(transfer.payerId(), transfer.payeeId());
++            assertTrue(transfer.amount().numerator().signum() > 0);
++            net.merge(transfer.payeeId(), transfer.amount(), Fraction::add);
++            net.merge(transfer.payerId(), Fraction.ZERO.subtract(transfer.amount()), Fraction::add);
++        }
++        assertEquals(balances, net);
++    }
++}
+diff --git a/app/engine-read-execution/src/main/java/com/kartaguez/pocoma/engine/read/execution/ReadExecution.java b/app/engine-read-execution/src/main/java/com/kartaguez/pocoma/engine/read/execution/ReadExecution.java
+index 9baddb8c..5120db9e 100644
+--- a/app/engine-read-execution/src/main/java/com/kartaguez/pocoma/engine/read/execution/ReadExecution.java
++++ b/app/engine-read-execution/src/main/java/com/kartaguez/pocoma/engine/read/execution/ReadExecution.java
+@@ -103,6 +103,26 @@ public class ReadExecution implements PotRead.Queries {
+             return query("balance", c -> pot.balance(eui, token, id, version, c));
+         }
+ 
++        public ReadPotResult<SettlementProposal> currentSettlementProposals(
++                ExternalIdentity eui, String token, UUID id, long minimum) {
++            if (!hasValidPotRequest(eui, token, id) || minimum < 0) {
++                return invalidInput("settlement_proposals_current");
++            }
++            return query(
++                    "settlement_proposals_current",
++                    c -> pot.currentSettlementProposals(eui, token, id, minimum, c));
++        }
++
++        public ReadPotResult<SettlementProposal> settlementProposalsAt(
++                ExternalIdentity eui, String token, UUID id, long version) {
++            if (!hasValidPotRequest(eui, token, id) || version < 1) {
++                return invalidInput("settlement_proposals_at");
++            }
++            return query(
++                    "settlement_proposals_at",
++                    c -> pot.settlementProposalsAt(eui, token, id, version, c));
++        }
++
+         public ReadPotResult<List<Expense>> expenses(
+                 ExternalIdentity eui, String token, UUID id, long version, List<ExpenseRef> refs) {
+             if (!hasValidPotRequest(eui, token, id) || version < 1) {
+diff --git a/app/engine-read-execution/src/test/java/com/kartaguez/pocoma/engine/read/execution/ReadExecutionTest.java b/app/engine-read-execution/src/test/java/com/kartaguez/pocoma/engine/read/execution/ReadExecutionTest.java
+index c92d595e..f786d931 100644
+--- a/app/engine-read-execution/src/test/java/com/kartaguez/pocoma/engine/read/execution/ReadExecutionTest.java
++++ b/app/engine-read-execution/src/test/java/com/kartaguez/pocoma/engine/read/execution/ReadExecutionTest.java
+@@ -49,4 +49,37 @@ class ReadExecutionTest {
+         fail.set(false);assertInstanceOf(NotFound.class,service.current(EUI,"token",POT,0));
+         assertEquals(List.of("technical_failure","other"),outcomes);assertEquals(0,rejection.get());
+     }
++    @Test void settlementProposalsValidatePreSemaphoreRespectQuotaAndRecordMetrics() throws Exception {
++        var entered=new CountDownLatch(1);var release=new CountDownLatch(1);var begins=new AtomicInteger();
++        var operations=Collections.synchronizedList(new ArrayList<String>());
++        var provider=(SnapshotRead)Proxy.newProxyInstance(SnapshotRead.class.getClassLoader(),new Class<?>[]{SnapshotRead.class},(p,m,a) -> {
++            entered.countDown();assertTrue(release.await(3,TimeUnit.SECONDS));return new NotFound<>();
++        });
++        var owner=new ReadTransactions() { public <T> T read(Function<RecoveryReadContext,T> action) {begins.incrementAndGet();return action.apply(() -> {});} };
++        var observer=new ReadObservation() {
++            public void quota(java.util.function.IntSupplier permits) {}
++            public void rejected() {}
++            public void record(String operation,String outcome,long elapsed) {operations.add(operation + ":" + outcome);}
++        };
++        var service=new ReadExecution(owner,provider,new ReadLimits(50,100,16_000_000),false,observer,1);
++        assertInstanceOf(InvalidInput.class,service.currentSettlementProposals(EUI,"token",POT,-1));
++        assertInstanceOf(InvalidInput.class,service.currentSettlementProposals(EUI," ",POT,0));
++        assertInstanceOf(InvalidInput.class,service.settlementProposalsAt(EUI,"token",POT,0));
++        assertInstanceOf(InvalidInput.class,service.settlementProposalsAt(EUI,"token",null,1));
++        assertEquals(0,begins.get());
++
++        try(var executor=Executors.newVirtualThreadPerTaskExecutor()) {
++            var inFlight=executor.submit(() -> service.currentSettlementProposals(EUI,"token",POT,0));
++            try {
++                assertTrue(entered.await(2,TimeUnit.SECONDS));
++                assertInstanceOf(Unavailable.class,service.settlementProposalsAt(EUI,"token",POT,1));
++                assertEquals(1,begins.get());
++            } finally {release.countDown();}
++            assertInstanceOf(NotFound.class,inFlight.get(2,TimeUnit.SECONDS));
++        }
++        assertTrue(operations.contains("settlement_proposals_current:invalid_input"));
++        assertTrue(operations.contains("settlement_proposals_at:invalid_input"));
++        assertTrue(operations.contains("settlement_proposals_at:rejected"));
++        assertTrue(operations.contains("settlement_proposals_current:other"));
++    }
+ }
+diff --git a/app/engine-read-pot/src/main/java/com/kartaguez/pocoma/engine/read/pot/ReadPot.java b/app/engine-read-pot/src/main/java/com/kartaguez/pocoma/engine/read/pot/ReadPot.java
+index 6012c5d4..97f7e011 100644
+--- a/app/engine-read-pot/src/main/java/com/kartaguez/pocoma/engine/read/pot/ReadPot.java
++++ b/app/engine-read-pot/src/main/java/com/kartaguez/pocoma/engine/read/pot/ReadPot.java
+@@ -8,6 +8,9 @@ import static com.kartaguez.pocoma.domain.projection.SubobjectContent.*;
+ import static com.kartaguez.pocoma.domain.projection.SubobjectKind.*;
+ import static com.kartaguez.pocoma.contract.readquery.ReadPotResult.*;
+ 
++import com.kartaguez.pocoma.domain.pot.SettlementProposalCalculator;
++import com.kartaguez.pocoma.domain.pot.value.Fraction;
++import com.kartaguez.pocoma.domain.pot.value.id.ShareholderId;
+ import com.kartaguez.pocoma.domain.projection.*;
+ import com.kartaguez.pocoma.domain.identity.ExternalIdentity;
+ import com.kartaguez.pocoma.domain.identity.ExternalUserIdentity;
+@@ -15,6 +18,10 @@ import com.kartaguez.pocoma.port.projection.*;
+ import com.kartaguez.pocoma.port.transaction.RecoveryReadContext;
+ 
+ import java.util.*;
++import java.util.function.BiFunction;
++import java.util.function.Function;
++import java.util.function.LongFunction;
++import java.util.function.Predicate;
+ 
+ /** READ-only queries. The composition supplies one caller-owned RR snapshot per invocation. */
+ public final class ReadPot {
+@@ -42,12 +49,16 @@ public final class ReadPot {
+ 
+     public ReadPotResult<Pot> current(
+             ExternalIdentity eui, String token, UUID pot, long minVersion, RecoveryReadContext c) {
+-        if (!input(eui, token, pot) || minVersion < 0) return new InvalidInput<>();
+-        var user = user(eui, token, c);
+-        if (user.isEmpty()) return new NotFound<>();
+-        var current = pots.currentVersion(pot, c);
+-        if (current.isEmpty()) return new NotFound<>();
+-        return main(pot, current.getAsLong(), minVersion, user.get(), true, c);
++        return resolveAuthorizedCurrent(
++                eui,
++                token,
++                pot,
++                minVersion,
++                c,
++                version -> pots.read(pot, version, c),
++                PotVersion::deleted,
++                PotVersion::authorizedUserIds,
++                (state, version) -> buildMainView(pot, version, state, c));
+     }
+ 
+     public ReadPotResult<Pot> at(
+@@ -55,22 +66,44 @@ public final class ReadPot {
+         if (!input(eui, token, pot) || version < 1) return new InvalidInput<>();
+         var user = user(eui, token, c);
+         if (user.isEmpty()) return new NotFound<>();
+-        return main(pot, version, 0, user.get(), false, c);
++        var state =
++                pots.read(pot, version, c)
++                        .filter(v -> !v.deleted() && v.authorizedUserIds().contains(user.get()));
++        if (state.isEmpty()) return new NotFound<>();
++        return buildMainView(pot, version, state.get(), c);
+     }
+ 
+-    private ReadPotResult<Pot> main(
++    /**
++     * Fail-closed resolution shared by all current-version Pot routes: binding, current pointer,
++     * and READ authorization (404) are verified before checking minVersion (503).
++     */
++    private <S, R> ReadPotResult<R> resolveAuthorizedCurrent(
++            ExternalIdentity eui,
++            String token,
+             UUID pot,
+-            long version,
+-            long minimum,
+-            UUID user,
+-            boolean currentPointer,
+-            RecoveryReadContext c) {
+-        var root = pots.read(pot, version, c);
+-        if (currentPointer && root.isEmpty()) throw new IllegalStateException("orphan CurrentPot");
+-        var state = root.filter(v -> !v.deleted() && v.authorizedUserIds().contains(user));
++            long minVersion,
++            RecoveryReadContext c,
++            LongFunction<Optional<S>> loader,
++            Predicate<S> isDeleted,
++            Function<S, Set<UUID>> authorizedUsers,
++            BiFunction<S, Long, ReadPotResult<R>> onReady) {
++        if (!input(eui, token, pot) || minVersion < 0) return new InvalidInput<>();
++        var user = user(eui, token, c);
++        if (user.isEmpty()) return new NotFound<>();
++        var current = pots.currentVersion(pot, c);
++        if (current.isEmpty()) return new NotFound<>();
++        long version = current.getAsLong();
++        var root = loader.apply(version);
++        if (root.isEmpty()) throw new IllegalStateException("orphan CurrentPot");
++        var state =
++                root.filter(v -> !isDeleted.test(v) && authorizedUsers.apply(v).contains(user.get()));
+         if (state.isEmpty()) return new NotFound<>();
+-        var p = state.get();
+-        if (version < minimum) return new NotReady<>();
++        if (version < minVersion) return new NotReady<>();
++        return onReady.apply(state.get(), version);
++    }
++
++    private ReadPotResult<Pot> buildMainView(
++            UUID pot, long version, PotVersion p, RecoveryReadContext c) {
+         var keys = collectMainViewKeys(pot, p);
+         var values = objects.readAll(keys, c);
+         var balance = balances.read(pot, version, c);
+@@ -173,6 +206,56 @@ public final class ReadPot {
+         return fits(value.get()) ? new Available<>(value.get(), version) : new Unavailable<>();
+     }
+ 
++    public ReadPotResult<SettlementProposal> currentSettlementProposals(
++            ExternalIdentity eui, String token, UUID pot, long minVersion, RecoveryReadContext c) {
++        return resolveAuthorizedCurrent(
++                eui,
++                token,
++                pot,
++                minVersion,
++                c,
++                version -> pots.readShareholders(pot, version, c),
++                PotShareholdersView::deleted,
++                PotShareholdersView::authorizedUserIds,
++                (state, version) -> buildSettlementProposal(pot, version, state, c));
++    }
++
++    public ReadPotResult<SettlementProposal> settlementProposalsAt(
++            ExternalIdentity eui, String token, UUID pot, long version, RecoveryReadContext c) {
++        if (!input(eui, token, pot) || version < 1) return new InvalidInput<>();
++        var user = user(eui, token, c);
++        if (user.isEmpty()) return new NotFound<>();
++        var state =
++                pots.readShareholders(pot, version, c)
++                        .filter(v -> !v.deleted() && v.authorizedUserIds().contains(user.get()));
++        if (state.isEmpty()) return new NotFound<>();
++        return buildSettlementProposal(pot, version, state.get(), c);
++    }
++
++    private ReadPotResult<SettlementProposal> buildSettlementProposal(
++            UUID pot, long version, PotShareholdersView state, RecoveryReadContext c) {
++        var balance = balances.read(pot, version, c);
++        if (balance.isEmpty()) return new NotReady<>();
++        var actual = balance.get();
++        if (!actual.potId().equals(pot) || actual.version() != version) {
++            throw new IllegalStateException("foreign Balance");
++        }
++        verifyBalanceKeys(actual, state.shareholders());
++        var domainBalances = new LinkedHashMap<ShareholderId, Fraction>(actual.values().size());
++        actual.values().forEach((id, amount) -> domainBalances.put(new ShareholderId(id), amount));
++        var transfers =
++                SettlementProposalCalculator.propose(domainBalances).stream()
++                        .map(
++                                t ->
++                                        new SettlementTransfer(
++                                                t.payerId().value(),
++                                                t.payeeId().value(),
++                                                t.amount()))
++                        .toList();
++        var proposal = new SettlementProposal(pot, transfers);
++        return fits(proposal) ? new Available<>(proposal, version) : new Unavailable<>();
++    }
++
+     public ReadPotResult<List<Expense>> expenses(
+             ExternalIdentity eui,
+             String token,
+@@ -295,6 +378,12 @@ public final class ReadPot {
+                                 budget.take(80);
+                                 budget.fraction(f);
+                             });
++        } else if (value instanceof SettlementProposal sp) {
++            budget.take(128);
++            for (var transfer : sp.transfers()) {
++                budget.take(128);
++                budget.fraction(transfer.amount());
++            }
+         } else if (value instanceof List<?> expenses)
+             for (var item : expenses) {
+                 var e = (Expense) item;
+diff --git a/app/engine-read-pot/src/test/java/com/kartaguez/pocoma/engine/read/pot/ReadPotSettlementAndMinVersionTest.java b/app/engine-read-pot/src/test/java/com/kartaguez/pocoma/engine/read/pot/ReadPotSettlementAndMinVersionTest.java
+new file mode 100644
+index 00000000..e4a74d14
+--- /dev/null
++++ b/app/engine-read-pot/src/test/java/com/kartaguez/pocoma/engine/read/pot/ReadPotSettlementAndMinVersionTest.java
+@@ -0,0 +1,333 @@
++package com.kartaguez.pocoma.engine.read.pot;
++
++import static com.kartaguez.pocoma.domain.projection.SubobjectKind.*;
++import static org.junit.jupiter.api.Assertions.*;
++
++import com.kartaguez.pocoma.contract.readquery.PotRead;
++import com.kartaguez.pocoma.contract.readquery.ReadLimits;
++import com.kartaguez.pocoma.contract.readquery.ReadPotResult;
++import com.kartaguez.pocoma.domain.identity.BindingToken;
++import com.kartaguez.pocoma.domain.identity.ExternalIdentity;
++import com.kartaguez.pocoma.domain.identity.ExternalUserIdentity;
++import com.kartaguez.pocoma.domain.identity.ExternalUserIdentityId;
++import com.kartaguez.pocoma.domain.identity.PocomaUserId;
++import com.kartaguez.pocoma.domain.pot.PotDetails;
++import com.kartaguez.pocoma.domain.pot.PotHeader;
++import com.kartaguez.pocoma.domain.pot.shareholder.ShareholderDetails;
++import com.kartaguez.pocoma.domain.pot.shareholder.ShareholderHeader;
++import com.kartaguez.pocoma.domain.pot.shareholder.ShareholderWeight;
++import com.kartaguez.pocoma.domain.pot.value.Fraction;
++import com.kartaguez.pocoma.domain.pot.value.Label;
++import com.kartaguez.pocoma.domain.pot.value.Name;
++import com.kartaguez.pocoma.domain.pot.value.UserId;
++import com.kartaguez.pocoma.domain.pot.value.Weight;
++import com.kartaguez.pocoma.domain.pot.value.id.PotId;
++import com.kartaguez.pocoma.domain.pot.value.id.ShareholderId;
++import com.kartaguez.pocoma.domain.projection.PotBalance;
++import com.kartaguez.pocoma.domain.projection.PotVersion;
++import com.kartaguez.pocoma.domain.projection.SubobjectContent;
++import com.kartaguez.pocoma.domain.projection.SubobjectKey;
++import com.kartaguez.pocoma.domain.projection.SubobjectVersion;
++import com.kartaguez.pocoma.port.projection.PotBalanceStore;
++import com.kartaguez.pocoma.port.projection.PotShareholdersView;
++import com.kartaguez.pocoma.port.projection.PotVersionStore;
++import com.kartaguez.pocoma.port.projection.SubobjectVersionStore;
++import com.kartaguez.pocoma.port.transaction.RecoveryReadContext;
++import java.lang.reflect.Proxy;
++import java.util.*;
++import org.junit.jupiter.api.Test;
++
++class ReadPotSettlementAndMinVersionTest {
++    private static final RecoveryReadContext CTX = () -> {};
++    private static final ExternalIdentity OWNER_EUI = new ExternalIdentity("https://idp", "owner");
++    private static final ExternalIdentity OTHER_EUI = new ExternalIdentity("https://idp", "other");
++    private static final UUID OWNER = UUID.fromString("00000000-0000-0000-0000-000000000101");
++    private static final UUID OTHER = UUID.fromString("00000000-0000-0000-0000-000000000102");
++    private static final UUID POT = UUID.fromString("00000000-0000-0000-0000-000000000300");
++    private static final UUID S1 = UUID.fromString("00000000-0000-0000-0000-000000000201");
++    private static final UUID S2 = UUID.fromString("00000000-0000-0000-0000-000000000202");
++    private static final String OWNER_TOKEN = "owner-token";
++    private static final String OTHER_TOKEN = "other-token";
++
++    private static final class Fixture {
++        final Map<UUID, Long> currentVersions = new HashMap<>();
++        final Map<Long, PotVersion> potVersions = new HashMap<>();
++        final Map<Long, PotBalance> balances = new HashMap<>();
++        final Map<SubobjectKey, SubobjectVersion> subobjects = new HashMap<>();
++        final Map<ExternalIdentity, ExternalUserIdentity> bindings = new HashMap<>();
++
++        Fixture() {
++            bindings.put(
++                    OWNER_EUI,
++                    new ExternalUserIdentity(
++                            new ExternalUserIdentityId(UUID.randomUUID()),
++                            OWNER_EUI,
++                            1L,
++                            new PocomaUserId(OWNER),
++                            new BindingToken(OWNER_TOKEN)));
++            bindings.put(
++                    OTHER_EUI,
++                    new ExternalUserIdentity(
++                            new ExternalUserIdentityId(UUID.randomUUID()),
++                            OTHER_EUI,
++                            1L,
++                            new PocomaUserId(OTHER),
++                            new BindingToken(OTHER_TOKEN)));
++        }
++
++        void putVersion(long version, Set<UUID> authorized, boolean deleted, boolean withBalance) {
++            var s1 = new PotVersion.Shareholder(S1, version, version, version, false, false);
++            var s2 = new PotVersion.Shareholder(S2, version, version, version, false, true);
++            var pv =
++                    new PotVersion(
++                            POT,
++                            version,
++                            version,
++                            version,
++                            deleted,
++                            List.of(s1, s2),
++                            List.of(),
++                            authorized,
++                            Set.of());
++            potVersions.put(version, pv);
++            currentVersions.put(POT, version);
++
++            subobjects.put(
++                    new SubobjectKey(POT, POT_HEADER, POT, version),
++                    new SubobjectVersion(
++                            new SubobjectKey(POT, POT_HEADER, POT, version),
++                            new SubobjectContent.PotHeaderContent(
++                                    new PotHeader(new PotId(POT), deleted))));
++            subobjects.put(
++                    new SubobjectKey(POT, POT_DETAILS, POT, version),
++                    new SubobjectVersion(
++                            new SubobjectKey(POT, POT_DETAILS, POT, version),
++                            new SubobjectContent.PotDetailsContent(
++                                    new PotDetails(
++                                            new PotId(POT),
++                                            new Label("Pot-" + version),
++                                            new UserId(OWNER)))));
++            for (var s : List.of(s1, s2)) {
++                subobjects.put(
++                        new SubobjectKey(POT, SHAREHOLDER_HEADER, s.id(), version),
++                        new SubobjectVersion(
++                                new SubobjectKey(POT, SHAREHOLDER_HEADER, s.id(), version),
++                                new SubobjectContent.ShareholderHeaderContent(
++                                        new ShareholderHeader(
++                                                new PotId(POT), new ShareholderId(s.id()), false))));
++                subobjects.put(
++                        new SubobjectKey(POT, SHAREHOLDER_DETAILS, s.id(), version),
++                        new SubobjectVersion(
++                                new SubobjectKey(POT, SHAREHOLDER_DETAILS, s.id(), version),
++                                new SubobjectContent.ShareholderDetailsContent(
++                                        new ShareholderDetails(
++                                                new PotId(POT),
++                                                new ShareholderId(s.id()),
++                                                new Name("share"),
++                                                s.isFree()
++                                                        ? Optional.empty()
++                                                        : Optional.of(new UserId(OWNER))))));
++                subobjects.put(
++                        new SubobjectKey(POT, SHAREHOLDER_WEIGHT, s.id(), version),
++                        new SubobjectVersion(
++                                new SubobjectKey(POT, SHAREHOLDER_WEIGHT, s.id(), version),
++                                new SubobjectContent.ShareholderWeightContent(
++                                        new ShareholderWeight(
++                                                new PotId(POT),
++                                                new ShareholderId(s.id()),
++                                                new Weight(Fraction.ONE)))));
++            }
++
++            if (withBalance) {
++                balances.put(
++                        version,
++                        new PotBalance(
++                                POT,
++                                version,
++                                Map.of(S1, new Fraction(10, 3), S2, new Fraction(-10, 3))));
++            }
++        }
++
++        ReadPot readPot(long responseBudget) {
++            PotVersionStore potStore =
++                    (PotVersionStore)
++                            Proxy.newProxyInstance(
++                                    PotVersionStore.class.getClassLoader(),
++                                    new Class<?>[] {PotVersionStore.class},
++                                    (proxy, method, args) ->
++                                            switch (method.getName()) {
++                                                case "currentVersion" -> {
++                                                    Long v = currentVersions.get((UUID) args[0]);
++                                                    yield v == null
++                                                            ? OptionalLong.empty()
++                                                            : OptionalLong.of(v);
++                                                }
++                                                case "read" -> Optional.ofNullable(
++                                                        potVersions.get((Long) args[1]));
++                                                case "readShareholders" -> {
++                                                    PotVersion pv = potVersions.get((Long) args[1]);
++                                                    yield pv == null
++                                                            ? Optional.empty()
++                                                            : Optional.of(
++                                                                    new PotShareholdersView(
++                                                                            pv.potId(),
++                                                                            pv.version(),
++                                                                            pv.deleted(),
++                                                                            pv.authorizedUserIds(),
++                                                                            pv
++                                                                                    .attachedActiveUserIds(),
++                                                                            pv.shareholders()));
++                                                }
++                                                default -> throw new UnsupportedOperationException(
++                                                        method.getName());
++                                            });
++
++            SubobjectVersionStore objStore =
++                    (SubobjectVersionStore)
++                            Proxy.newProxyInstance(
++                                    SubobjectVersionStore.class.getClassLoader(),
++                                    new Class<?>[] {SubobjectVersionStore.class},
++                                    (proxy, method, args) -> {
++                                        if ("readAll".equals(method.getName())) {
++                                            @SuppressWarnings("unchecked")
++                                            Collection<SubobjectKey> keys =
++                                                    (Collection<SubobjectKey>) args[0];
++                                            var out = new LinkedHashMap<SubobjectKey, SubobjectVersion>();
++                                            for (var k : keys) {
++                                                var v = subobjects.get(k);
++                                                if (v != null) out.put(k, v);
++                                            }
++                                            return out;
++                                        }
++                                        throw new UnsupportedOperationException(method.getName());
++                                    });
++
++            PotBalanceStore balStore =
++                    (PotBalanceStore)
++                            Proxy.newProxyInstance(
++                                    PotBalanceStore.class.getClassLoader(),
++                                    new Class<?>[] {PotBalanceStore.class},
++                                    (proxy, method, args) -> {
++                                        if ("read".equals(method.getName())) {
++                                            return Optional.ofNullable(balances.get((Long) args[1]));
++                                        }
++                                        throw new UnsupportedOperationException(method.getName());
++                                    });
++
++            PotRead.BindingReader bindingReader =
++                    (eui, ctx) -> Optional.ofNullable(bindings.get(eui));
++            return new ReadPot(
++                    potStore, objStore, balStore, bindingReader, new ReadLimits(50, 100, responseBudget));
++        }
++    }
++
++    @Test
++    void settlementProposalsNominalMissingBalanceCorruptionAndBudget() {
++        var f = new Fixture();
++        f.putVersion(1L, Set.of(OWNER), false, true);
++        var readPot = f.readPot(16_000_000L);
++
++        var current = readPot.currentSettlementProposals(OWNER_EUI, OWNER_TOKEN, POT, 1L, CTX);
++        var available = assertInstanceOf(ReadPotResult.Available.class, current);
++        assertEquals(1L, available.servedVersion());
++        var proposal = (ReadPotResult.SettlementProposal) available.value();
++        assertEquals(POT, proposal.potId());
++        assertEquals(
++                List.of(new ReadPotResult.SettlementTransfer(S2, S1, new Fraction(10, 3))),
++                proposal.transfers());
++
++        var historical = readPot.settlementProposalsAt(OWNER_EUI, OWNER_TOKEN, POT, 1L, CTX);
++        assertInstanceOf(ReadPotResult.Available.class, historical);
++
++        // Missing PotBalance -> NotReady
++        f.balances.remove(1L);
++        assertInstanceOf(
++                ReadPotResult.NotReady.class,
++                readPot.currentSettlementProposals(OWNER_EUI, OWNER_TOKEN, POT, 1L, CTX));
++        assertInstanceOf(
++                ReadPotResult.NotReady.class,
++                readPot.settlementProposalsAt(OWNER_EUI, OWNER_TOKEN, POT, 1L, CTX));
++
++        // Corrupted balance (foreign potId) -> IllegalStateException (never swallowed)
++        f.balances.put(
++                1L,
++                new PotBalance(
++                        UUID.randomUUID(),
++                        1L,
++                        Map.of(S1, new Fraction(1, 1), S2, new Fraction(-1, 1))));
++        assertThrows(
++                IllegalStateException.class,
++                () -> readPot.currentSettlementProposals(OWNER_EUI, OWNER_TOKEN, POT, 1L, CTX));
++
++        // Corrupted balance (missing shareholder key) -> IllegalStateException
++        f.balances.put(1L, new PotBalance(POT, 1L, Map.of(S1, Fraction.ZERO)));
++        assertThrows(
++                IllegalStateException.class,
++                () -> readPot.settlementProposalsAt(OWNER_EUI, OWNER_TOKEN, POT, 1L, CTX));
++
++        // Response budget exceeded -> Unavailable
++        f.balances.put(
++                1L,
++                new PotBalance(POT, 1L, Map.of(S1, new Fraction(10, 3), S2, new Fraction(-10, 3))));
++        var tightReadPot = f.readPot(100L);
++        assertInstanceOf(
++                ReadPotResult.Unavailable.class,
++                tightReadPot.currentSettlementProposals(OWNER_EUI, OWNER_TOKEN, POT, 1L, CTX));
++    }
++
++    @Test
++    void minVersionMatrixIsIdenticalForCurrentPotAndCurrentSettlementProposals() {
++        var f = new Fixture();
++        var readPot = f.readPot(16_000_000L);
++
++        // 1. V=1 absent (CreatePot not yet materialized) -> NotFound
++        assertInstanceOf(
++                ReadPotResult.NotFound.class,
++                readPot.current(OWNER_EUI, OWNER_TOKEN, POT, 1L, CTX));
++        assertInstanceOf(
++                ReadPotResult.NotFound.class,
++                readPot.currentSettlementProposals(OWNER_EUI, OWNER_TOKEN, POT, 1L, CTX));
++
++        // 2. W=1 materialized with {OWNER} only:
++        //    - OTHER (future member at V=2) with minVersion=2 -> NotFound (fail-closed)
++        //    - OTHER with minVersion=Long.MAX_VALUE -> NotFound (anti-oracle)
++        //    - OWNER (already authorized at W=1) with minVersion=2 -> NotReady (503)
++        f.putVersion(1L, Set.of(OWNER), false, true);
++        assertInstanceOf(
++                ReadPotResult.NotFound.class,
++                readPot.current(OTHER_EUI, OTHER_TOKEN, POT, 2L, CTX));
++        assertInstanceOf(
++                ReadPotResult.NotFound.class,
++                readPot.currentSettlementProposals(OTHER_EUI, OTHER_TOKEN, POT, 2L, CTX));
++        assertInstanceOf(
++                ReadPotResult.NotFound.class,
++                readPot.current(OTHER_EUI, OTHER_TOKEN, POT, Long.MAX_VALUE, CTX));
++        assertInstanceOf(
++                ReadPotResult.NotFound.class,
++                readPot.currentSettlementProposals(OTHER_EUI, OTHER_TOKEN, POT, Long.MAX_VALUE, CTX));
++        assertInstanceOf(
++                ReadPotResult.NotReady.class,
++                readPot.current(OWNER_EUI, OWNER_TOKEN, POT, 2L, CTX));
++        assertInstanceOf(
++                ReadPotResult.NotReady.class,
++                readPot.currentSettlementProposals(OWNER_EUI, OWNER_TOKEN, POT, 2L, CTX));
++
++        // 3. Deleted pot at terminal version -> NotFound even with minVersion
++        f.putVersion(2L, Set.of(OWNER), true, false);
++        assertInstanceOf(
++                ReadPotResult.NotFound.class,
++                readPot.current(OWNER_EUI, OWNER_TOKEN, POT, 2L, CTX));
++        assertInstanceOf(
++                ReadPotResult.NotFound.class,
++                readPot.currentSettlementProposals(OWNER_EUI, OWNER_TOKEN, POT, 2L, CTX));
++
++        // 4. Orphan current pointer -> IllegalStateException (no silent fallback)
++        f.currentVersions.put(POT, 99L);
++        assertThrows(
++                IllegalStateException.class,
++                () -> readPot.current(OWNER_EUI, OWNER_TOKEN, POT, 0L, CTX));
++        assertThrows(
++                IllegalStateException.class,
++                () -> readPot.currentSettlementProposals(OWNER_EUI, OWNER_TOKEN, POT, 0L, CTX));
++    }
++}
+diff --git a/app/runtime-web-read/src/test/java/com/kartaguez/pocoma/HttpCompositionPostgresTest.java b/app/runtime-web-read/src/test/java/com/kartaguez/pocoma/HttpCompositionPostgresTest.java
+index 8b446dd8..bd959329 100644
+--- a/app/runtime-web-read/src/test/java/com/kartaguez/pocoma/HttpCompositionPostgresTest.java
++++ b/app/runtime-web-read/src/test/java/com/kartaguez/pocoma/HttpCompositionPostgresTest.java
+@@ -34,8 +34,10 @@ class HttpCompositionPostgresTest {
+                     Set.of(
+                             "/api/v3/me/binding",
+                             "/api/v3/pots/{potId}",
++                            "/api/v3/pots/{potId}/settlement-proposals",
+                             "/api/v3/pots/{potId}/versions/{version}",
+                             "/api/v3/pots/{potId}/versions/{version}/balance",
++                            "/api/v3/pots/{potId}/versions/{version}/settlement-proposals",
+                             "/api/v3/pots/{potId}/versions/{version}/expenses/query",
+                             "/api/v3/me/pots",
+                             "/api/v3/commands/{requestId}/result",
+@@ -43,7 +45,7 @@ class HttpCompositionPostgresTest {
+                             "/api/v3/invitations/by-creation-request/{requestId}",
+                             "/api/v3/invitations/available-shareholders/query");
+             assertEquals(expectedRoutes, routes(f));
+-            assertEquals(10, routes(f).size());
++            assertEquals(12, routes(f).size());
+             assertTrue(routes(f).stream().allMatch(p -> p.startsWith("/api/v3/")));
+             assertEquals(2, f.context.getBeansOfType(HikariDataSource.class).size());
+             assertEquals(1, f.context.getBean("httpReadMaintenancePool",HikariDataSource.class).getMaximumPoolSize());
+diff --git a/app/runtime-web-read/src/test/java/com/kartaguez/pocoma/ReadHttpContractTest.java b/app/runtime-web-read/src/test/java/com/kartaguez/pocoma/ReadHttpContractTest.java
+index 62bdf929..8d84d30a 100644
+--- a/app/runtime-web-read/src/test/java/com/kartaguez/pocoma/ReadHttpContractTest.java
++++ b/app/runtime-web-read/src/test/java/com/kartaguez/pocoma/ReadHttpContractTest.java
+@@ -47,7 +47,7 @@ class ReadHttpContractTest {
+     HttpResponse<byte[]> bearer(String subject, String token, String path) throws Exception { return f.request("GET", path, f.jwt(subject), token, null, Map.of()); }
+     void unauthorized(String jwt) throws Exception { status(401, f.request("GET", "/me/binding", jwt, null, null, Map.of())); assertEquals(0, f.sqlStats().stream().filter(s -> s.get("query").toString().startsWith("select") && s.get("query").toString().contains("read_")).count()); }
+     @Test void missingBearer() throws Exception {
+-        for (String path : List.of("/me/binding", "/pots/" + POT, f.path(POT, 1), f.path(POT, 1) + "/balance", f.path(POT, 1) + "/expenses/query", "/me/pots", "/commands/" + id(401) + "/result", "/identity/requests/" + id(403) + "/result"))
++        for (String path : List.of("/me/binding", "/pots/" + POT, "/pots/" + POT + "/settlement-proposals", f.path(POT, 1), f.path(POT, 1) + "/balance", f.path(POT, 1) + "/settlement-proposals", f.path(POT, 1) + "/expenses/query", "/me/pots", "/commands/" + id(401) + "/result", "/identity/requests/" + id(403) + "/result"))
+             status(401, f.request(path.endsWith("query") ? "POST" : "GET", path, null, TOKEN, null, Map.of()));
+         assertEquals(setupSqlCalls, sqlCalls(), () -> "zero SQL after pool initialization: " + f.sqlStats());
+     }
+@@ -153,6 +153,89 @@ class ReadHttpContractTest {
+         f.seed(POT, 3, 1, Set.of(OWNER), false, true, true, "future balance"); status(503, f.get(f.path(POT, 2) + "/balance"));
+         status(404, bearer("other", OTHER_TOKEN, "/pots/" + POT + "?minVersion=9223372036854775807")); status(404, f.get("/pots/" + id(9999)));
+     }
++    @Test void settlementProposalsCurrentAndHistorical() throws Exception {
++        f.seed(POT, 1, 1, Set.of(OWNER), false, true, true, "v1");
++        var current = f.get("/pots/" + POT + "/settlement-proposals"); status(200, current);
++        var body = f.body(current);
++        assertEquals(Set.of("potId", "potVersion", "transfers"), names(body));
++        assertEquals(POT.toString(), body.get("potId").asText());
++        assertEquals(1L, body.get("potVersion").longValue());
++        assertEquals(1, body.get("transfers").size());
++        var transfer = body.get("transfers").get(0);
++        assertEquals(Set.of("payerId", "payeeId", "amount"), names(transfer));
++        assertEquals(S2.toString(), transfer.get("payerId").asText());
++        assertEquals(S1.toString(), transfer.get("payeeId").asText());
++        assertEquals("1", transfer.at("/amount/n").asText());
++        assertEquals("3", transfer.at("/amount/d").asText());
++        String raw = new String(current.body(), StandardCharsets.UTF_8);
++        for (String forbidden : List.of("userId", "authorizedUserIds", TOKEN, OTHER_TOKEN, OWNER.toString())) {
++            assertFalse(raw.contains(forbidden), forbidden);
++        }
++
++        // Cross-check exact equivalence with GET .../balance
++        var bal = f.body(f.get(f.path(POT, 1) + "/balance"));
++        assertEquals(bal.at("/balances/" + S1 + "/n").asText(), transfer.at("/amount/n").asText());
++        assertEquals(bal.at("/balances/" + S1 + "/d").asText(), transfer.at("/amount/d").asText());
++
++        // Non-member receives opaque 404 even with minVersion=Long.MAX_VALUE
++        status(404, bearer("other", OTHER_TOKEN, "/pots/" + POT + "/settlement-proposals?minVersion=9223372036854775807"));
++        // Authorized member gets 503 when minVersion > W
++        status(503, f.get("/pots/" + POT + "/settlement-proposals?minVersion=2"));
++        // Validation errors return 400
++        status(400, f.get("/pots/" + POT + "/settlement-proposals?minVersion=-1"));
++        status(400, f.get("/pots/" + POT + "/settlement-proposals?unknown=1"));
++        status(400, f.get(f.path(POT, 1) + "/settlement-proposals?minVersion=1"));
++
++        // Missing PotBalance at V=2 -> 503 for authorized member
++        f.seed(POT, 2, 1, Set.of(OTHER), false, false, true, "v2-missing-balance");
++        status(503, bearer("other", OTHER_TOKEN, "/pots/" + POT + "/settlement-proposals"));
++        status(503, bearer("other", OTHER_TOKEN, f.path(POT, 2) + "/settlement-proposals"));
++        // OWNER lost access at V=2 (current -> 404) but retains historical access at V=1
++        status(404, f.get("/pots/" + POT + "/settlement-proposals"));
++        status(200, f.get(f.path(POT, 1) + "/settlement-proposals"));
++
++        // DeletePot at V=3 -> 404 on current and V=3, 200 on historical V=1
++        f.seed(POT, 3, 1, Set.of(OWNER), true, false, true, "deleted");
++        status(404, f.get("/pots/" + POT + "/settlement-proposals"));
++        status(404, f.get(f.path(POT, 3) + "/settlement-proposals"));
++        status(200, f.get(f.path(POT, 1) + "/settlement-proposals"));
++    }
++    @Test void minVersionCrossProjectionSemanticsCe01() throws Exception {
++        UUID freshPot = id(777);
++        // Scenario CreatePot (V=1 not yet materialized in read_current_pot): both current routes return opaque 404
++        var potMissing = f.get("/pots/" + freshPot + "?minVersion=1");
++        var spMissing = f.get("/pots/" + freshPot + "/settlement-proposals?minVersion=1");
++        status(404, potMissing);
++        status(404, spMissing);
++        assertEquals(f.body(potMissing).get("code"), f.body(spMissing).get("code"));
++        assertEquals(f.body(potMissing).get("message"), f.body(spMissing).get("message"));
++
++        // Once V=1 is materialized for OWNER, both return 200
++        f.seed(freshPot, 1, 1, Set.of(OWNER), false, true, true, "fresh-v1");
++        var potV1 = f.get("/pots/" + freshPot + "?minVersion=1"); status(200, potV1);
++        assertEquals(1L, f.body(potV1).get("potVersion").longValue());
++        var spV1 = f.get("/pots/" + freshPot + "/settlement-proposals?minVersion=1"); status(200, spV1);
++        assertEquals(1L, f.body(spV1).get("potVersion").longValue());
++
++        // Scenario newly joined member at V=2 while READ is still at W=1:
++        // OTHER (not yet authorized at W=1) receives 404 (fail-closed SEC-01, never 503)
++        status(404, bearer("other", OTHER_TOKEN, "/pots/" + freshPot + "?minVersion=2"));
++        status(404, bearer("other", OTHER_TOKEN, "/pots/" + freshPot + "/settlement-proposals?minVersion=2"));
++        // OWNER (already authorized at W=1) receives 503 (NotReady)
++        status(503, f.get("/pots/" + freshPot + "?minVersion=2"));
++        status(503, f.get("/pots/" + freshPot + "/settlement-proposals?minVersion=2"));
++
++        // Once V=2 is materialized with {OWNER, OTHER}, both receive 200 at potVersion=2
++        f.seed(freshPot, 2, 1, Set.of(OWNER, OTHER), false, true, true, "fresh-v2");
++        for (var resp : List.of(
++                f.get("/pots/" + freshPot + "?minVersion=2"),
++                f.get("/pots/" + freshPot + "/settlement-proposals?minVersion=2"),
++                bearer("other", OTHER_TOKEN, "/pots/" + freshPot + "?minVersion=2"),
++                bearer("other", OTHER_TOKEN, "/pots/" + freshPot + "/settlement-proposals?minVersion=2"))) {
++            status(200, resp);
++            assertEquals(2L, f.body(resp).get("potVersion").longValue());
++        }
++    }
+     @Test void coherentSnapshotDuringAdvance() throws Exception {
+         f.seed(POT, 1, 2, Set.of(OWNER), false, true, true, "snapshot-1");
+         f.seed(POT, 2, 3, Set.of(OWNER), false, true, true, "snapshot-2");
+diff --git a/app/supra-web-read/src/main/java/com/kartaguez/pocoma/supra/web/read/ReadController.java b/app/supra-web-read/src/main/java/com/kartaguez/pocoma/supra/web/read/ReadController.java
+index 46cdbdb3..47b60c4b 100644
+--- a/app/supra-web-read/src/main/java/com/kartaguez/pocoma/supra/web/read/ReadController.java
++++ b/app/supra-web-read/src/main/java/com/kartaguez/pocoma/supra/web/read/ReadController.java
+@@ -53,6 +53,16 @@ public final class ReadController {
+         query(request); send(response, pots.balance(eui(principal), token(request), uuid(potId), positive(version)),
+                 (v, served) -> new ReadDtos.Balance(v.potId(), served, ReadDtos.balances(v.values())));
+     }
++    @GetMapping("/pots/{potId}/settlement-proposals")
++    public void currentSettlementProposals(@PathVariable String potId, AuthenticatedExternalPrincipal principal, HttpServletRequest request, HttpServletResponse response) throws IOException {
++        query(request, "minVersion");
++        send(response, pots.currentSettlementProposals(eui(principal), token(request), uuid(potId), number(request.getParameter("minVersion"), 0)), ReadDtos::settlementProposal);
++    }
++    @GetMapping("/pots/{potId}/versions/{version}/settlement-proposals")
++    public void settlementProposalsAt(@PathVariable String potId, @PathVariable String version, AuthenticatedExternalPrincipal principal, HttpServletRequest request, HttpServletResponse response) throws IOException {
++        query(request);
++        send(response, pots.settlementProposalsAt(eui(principal), token(request), uuid(potId), positive(version)), ReadDtos::settlementProposal);
++    }
+     @PostMapping("/pots/{potId}/versions/{version}/expenses/query")
+     public void expenses(@PathVariable String potId, @PathVariable String version, AuthenticatedExternalPrincipal principal, HttpServletRequest request, HttpServletResponse response) throws IOException {
+         query(request); UUID id = uuid(potId); long v = positive(version);
+diff --git a/app/supra-web-read/src/main/java/com/kartaguez/pocoma/supra/web/read/ReadDtos.java b/app/supra-web-read/src/main/java/com/kartaguez/pocoma/supra/web/read/ReadDtos.java
+index 7db1de68..31ec29f6 100644
+--- a/app/supra-web-read/src/main/java/com/kartaguez/pocoma/supra/web/read/ReadDtos.java
++++ b/app/supra-web-read/src/main/java/com/kartaguez/pocoma/supra/web/read/ReadDtos.java
+@@ -13,6 +13,8 @@ public final class ReadDtos {
+     public record Pot(long potVersion, UUID id, String label, long headerVersion, long detailsVersion,
+             List<Shareholder> shareholders, Map<UUID, Rational> balances, List<ReadPotResult.ExpenseRef> expenses) {}
+     public record Balance(UUID potId, long potVersion, Map<UUID, Rational> balances) {}
++    public record SettlementTransfer(UUID payerId, UUID payeeId, Rational amount) {}
++    public record SettlementProposal(UUID potId, long potVersion, List<SettlementTransfer> transfers) {}
+     public record Participant(UUID shareholderId, Rational specificWeight) {}
+     public record Expense(ReadPotResult.ExpenseRef reference, String label, String date,
+             Rational amount, UUID payerId, List<Participant> participants) {}
+@@ -43,4 +45,8 @@ public final class ReadDtos {
+         return new Batch(pot, version, source.stream().map(e -> new Expense(e.reference(), e.label(), e.date().toString(), rational(e.amount()), e.payerId(),
+             e.participants().stream().map(p -> new Participant(p.shareholderId(), p.specificWeight().map(ReadDtos::rational).orElse(null))).toList())).toList());
+     }
++    public static SettlementProposal settlementProposal(ReadPotResult.SettlementProposal value, long version) {
++        return new SettlementProposal(value.potId(), version,
++            value.transfers().stream().map(t -> new SettlementTransfer(t.payerId(), t.payeeId(), rational(t.amount()))).toList());
++    }
+ }
+diff --git a/app/supra-web-read/src/main/java/com/kartaguez/pocoma/supra/web/read/ReadTransport.java b/app/supra-web-read/src/main/java/com/kartaguez/pocoma/supra/web/read/ReadTransport.java
+index eac1f1c2..c9eb8da3 100644
+--- a/app/supra-web-read/src/main/java/com/kartaguez/pocoma/supra/web/read/ReadTransport.java
++++ b/app/supra-web-read/src/main/java/com/kartaguez/pocoma/supra/web/read/ReadTransport.java
+@@ -89,6 +89,11 @@ public final class ReadTransport extends OncePerRequestFilter {
+ 
+     private static String classifyPotUri(String uri) {
+         if (uri.endsWith("/balance")) return "balance";
++        if (uri.endsWith("/settlement-proposals")) {
++            return uri.contains("/versions/")
++                    ? "settlement_proposals_version"
++                    : "settlement_proposals_current";
++        }
+         if (uri.endsWith("/expenses/query")) return "expenses";
+         if (uri.contains("/versions/")) return "pot_version";
+         return "pot_current";
+diff --git a/app/supra-web-read/src/test/java/com/kartaguez/pocoma/supra/web/read/ReadTransportUnitTest.java b/app/supra-web-read/src/test/java/com/kartaguez/pocoma/supra/web/read/ReadTransportUnitTest.java
+index 400c39cf..a452f5bb 100644
+--- a/app/supra-web-read/src/test/java/com/kartaguez/pocoma/supra/web/read/ReadTransportUnitTest.java
++++ b/app/supra-web-read/src/test/java/com/kartaguez/pocoma/supra/web/read/ReadTransportUnitTest.java
+@@ -135,4 +135,15 @@ class ReadTransportUnitTest {
+             pool.shutdownNow();
+         }
+     }
++
++    @Test
++    void classifiesSettlementProposalEndpoints() {
++        String potId = "00000000-0000-0000-0000-000000000300";
++        assertEquals(
++                "settlement_proposals_current",
++                ReadTransport.classify("/api/v3/pots/" + potId + "/settlement-proposals"));
++        assertEquals(
++                "settlement_proposals_version",
++                ReadTransport.classify("/api/v3/pots/" + potId + "/versions/3/settlement-proposals"));
++    }
+ }
+diff --git a/docs/guides/queries.md b/docs/guides/queries.md
+index 2324a1e3..87eadf19 100644
+--- a/docs/guides/queries.md
++++ b/docs/guides/queries.md
+@@ -16,8 +16,11 @@ curl -sS "$READ_URL/api/v3/pots/$POT_ID?minVersion=1" \
+ ```
+ 
+ - `minVersion=V` guarantees that the returned version `W` satisfies `W >= V`.
+-- If a concurrent write advanced the Pot to `W > V`, use that returned `W` for subsequent related queries (history or balances) to keep a consistent view.
+-- Until the projection reaches `minVersion=V`, or if the user is not authorized, the API returns `404 Not Found`.
++- If a concurrent write advanced the Pot to `W > V`, use that returned `W` for subsequent related queries (history, balances, or settlement proposals) to keep a consistent view.
++- **`minVersion` status semantics (`503` vs `404`)**:
++  - **`503 Service Unavailable`** when you are already authorized on the currently materialized version `W < V`, or when a single-version dependency at `W` (such as `PotBalance` or a subobject) is still being materialized.
++  - **`404 Not Found`** when the Pot is not materialized at all yet (e.g. immediately after `CreatePot`, `V=1`), when your membership/attachment at version `V` is not yet materialized on the current READ version `W < V` (e.g. immediately after `AttachShareholderViaInvitation` or `AddShareholders` `SELF`), when the Pot has been deleted, or when you are not authorized.
++- **Client polling contract**: after receiving `CommandResult(COMPLETED, resultingPotVersion=V)`, clients polling `GET /pots/{id}?minVersion=V` (or `GET /pots/{id}/settlement-proposals?minVersion=V`) must retry with bounded backoff on **both `404` and `503`** until a `200 OK` response with `potVersion >= V` is returned.
+ 
+ ## 3. Query Exact History & Balances
+ 
+@@ -41,6 +44,26 @@ curl -sS "$READ_URL/api/v3/pots/$POT_ID/versions/$VERSION/balance" \
+ 
+ Balances are returned as rationals `{"n":"5","d":"3"}`. A positive balance indicates a creditor; the exact sum of balances in a Pot is always zero.
+ 
++### Settlement proposals (current & historical)
++
++Settlement proposals derive a deterministic set of exact reimbursement transfers on the fly from `PotBalance` within the same `REPEATABLE_READ` snapshot, with no monetary rounding:
++
++```bash
++# Current version W >= V
++curl -sS "$READ_URL/api/v3/pots/$POT_ID/settlement-proposals?minVersion=1" \
++  -H "Authorization: Bearer $ACCESS_TOKEN" \
++  -H "X-Pocoma-Binding-Token: $BINDING_TOKEN"
++
++# Exact historical version V
++curl -sS "$READ_URL/api/v3/pots/$POT_ID/versions/$VERSION/settlement-proposals" \
++  -H "Authorization: Bearer $ACCESS_TOKEN" \
++  -H "X-Pocoma-Binding-Token: $BINDING_TOKEN"
++```
++
++- Response shape: `{"potId":"<UUID>","potVersion":W,"transfers":[{"payerId":"<UUID>","payeeId":"<UUID>","amount":{"n":"...","d":"..."}}]}`.
++- Transfer amounts are strictly positive exact rationals (`{"n","d"}`), calculated per `ShareholderId` (never exposing `PocomaUserId`), deterministic in ordering, and bounded to at most `N - 1` transfers.
++- The current route follows the exact same fail-closed `404` vs `503` `minVersion` semantics as `GET /pots/{id}?minVersion=V`.
++
+ ### Expense details via opaque references
+ 
+ The references returned inside a Pot view are opaque objects to be echoed back verbatim (batch of `1` to `50` references):
+@@ -64,8 +87,8 @@ curl -sS "$READ_URL/api/v3/me/pots?limit=20" \
+ - `limit`: default `20`, maximum `100`.
+ - `cursor`: opaque value returned in `nextCursor` (never modify or reconstruct it).
+ 
+-## 5. Opaque Privacy (`404`) & Load Protection (`503`)
++## 5. Opaque Privacy (`404`) & Load Protection / Authorized Lag (`503`)
+ 
+-- **Opaque `404` privacy**: a nonexistent resource, an unmaterialized projection, and a resource owned by another user all return `404 Not Found` with a non-discriminating `{code, message, traceId}` body.
++- **Opaque `404` privacy**: a nonexistent resource, a resource whose READ authorization is not yet materialized (such as a brand-new Pot at `V=1` or a newly attached member while READ is still at `W < V`), and a resource owned by another user all return `404 Not Found` with a non-discriminating `{code, message, traceId}` body.
+ - **Deletion (`DeletePot`)**: after a `DeletePot` completes (`COMPLETED`) at version `D`, both the current state and version `D` return `404`, while earlier versions `V < D` remain queryable by historical authorized members.
+-- **Load protection (`503`)**: `http-read` validates the HTTP protocol and token **before** acquiring one of its `8` concurrency permits (`Q=8`); under saturation or READ maintenance, the API responds `503 Service Unavailable`.
++- **Authorized lag & load protection (`503`)**: `http-read` returns `503 Service Unavailable` when an already-authorized caller requests `minVersion=V` ahead of the current READ version `W < V`, when a single-version dependency (`PotBalance` or subobject) is not yet materialized, or under capacity saturation (`Q=8`) / READ maintenance. Protocol and token validation always run **before** acquiring concurrency permits.
+diff --git a/docs/reference/api.md b/docs/reference/api.md
+index 64e4b0a5..949f27f7 100644
+--- a/docs/reference/api.md
++++ b/docs/reference/api.md
+@@ -37,9 +37,11 @@ All API responses include `Cache-Control: no-store`.
+ | `GET /identity/requests/{id}/result` | Terminal result of an identity request | `200` `{outcome, operation, targetVersion, rejection}` or `404` |
+ | `GET /commands/{id}/result` | Terminal result of a command (including server-assigned `createdResources`) | `200` `{requestId, operation, potId, outcome, resultingPotVersion, rejection, createdResources}` or `404` |
+ | `GET /me/pots?limit=N&cursor=OPAQUE` | Paginated list of accessible pots (`limit` default `20`, max `100`) | `200` `{potIds, nextCursor}` |
+-| `GET /pots/{id}?minVersion=V` | Current full state of a Pot at version `W >= V` | `200` `{potVersion, label, shareholders, expenses, balances}` or `404` |
++| `GET /pots/{id}?minVersion=V` | Current full state of a Pot at version `W >= V` | `200` `{potVersion, label, shareholders, expenses, balances}`, `404` (absent, deleted, or not yet authorized in READ), or `503` (authorized at `W < V` or incomplete dependency) |
+ | `GET /pots/{id}/versions/{V}` | Exact historical state at version `V` (no substitution) | `200` `{potVersion, label, shareholders, expenses, balances}` or `404` |
+ | `GET /pots/{id}/versions/{V}/balance` | Exact balances of a Pot at version `V` | `200` `{potId, potVersion, balances}` or `404` |
++| `GET /pots/{id}/settlement-proposals?minVersion=V` | Deterministic exact rational reimbursement proposals at current version `W >= V` | `200` `{potId, potVersion, transfers:[{payerId, payeeId, amount:{n,d}}]}`, `404`, or `503` (same `minVersion` semantics as `GET /pots/{id}`) |
++| `GET /pots/{id}/versions/{V}/settlement-proposals` | Deterministic exact rational reimbursement proposals at exact historical version `V` | `200` `{potId, potVersion, transfers:[{payerId, payeeId, amount:{n,d}}]}` or `404` |
+ | `POST /pots/{id}/versions/{V}/expenses/query` | Details for `1` to `50` expenses via `{"references":[...]}` (opaque objects read from the Pot) | `200` `{expenses:[...]}` or `404` |
+ | `GET /invitations/by-creation-request/{id}` | Invitation link (accessible only to its creator) | `200` `{link}` (`pocoma://invitation/<secret>`) or `404` |
+ | `POST /invitations/available-shareholders/query` | Eligible slots for `{"token":"<secret>"}` (+ binding header) | `200` `{shareholders:[{shareholderId, name}]}` or `404` |
+@@ -88,7 +90,7 @@ Errors follow the format `{"code": "...", "message": "...", "traceId": "..."}`.
+ | :---: | :--- |
+ | `400` | Invalid JSON, unknown fields, or invalid values/cursors/references |
+ | `401` | Missing, invalid, or expired JWT, or incorrect issuer/audience |
+-| `404` | Missing resource, unmaterialized result, or unauthorized access (indistinguishable for privacy) |
++| `404` | Missing resource, unmaterialized result or unmaterialized READ authorization (e.g. new Pot `V=1` or newly joined member while READ is at `W < V`), deleted current Pot, or unauthorized access (indistinguishable for privacy) |
+ | `409` | `Idempotency-Key` reused with a different request body |
+ | `413` / `415` | Payload too large or unsupported `Content-Type` |
+-| `503` | HTTP/SQL capacity saturated or READ maintenance active; retain `requestId` if admission was already sent |
++| `503` | Authorized projection lag (`W < minVersion` for an already-authorized member, or missing `PotBalance`/subobject dependency), HTTP/SQL capacity saturated, or READ maintenance active; retain `requestId` if admission was already sent |
+diff --git a/docs/v3/L7_Local_Playground_Public_API.md b/docs/v3/L7_Local_Playground_Public_API.md
+index fa509cf2..8ed867a0 100644
+--- a/docs/v3/L7_Local_Playground_Public_API.md
++++ b/docs/v3/L7_Local_Playground_Public_API.md
+@@ -53,6 +53,8 @@ Tous les chemins ci-dessous sont préfixés `/api/v3`.
+ | READ GET `/pots/{id}?minVersion=V` | Pot complet à une version courante W≥V, `potVersion`, `label`, `shareholders`, `expenses`, `balances` |
+ | READ GET `/pots/{id}/versions/{V}` | Histoire exacte V, jamais un substitut courant |
+ | READ GET `/pots/{id}/versions/{V}/balance` | `potId`, `potVersion`, `balances` exacts de V |
++| READ GET `/pots/{id}/settlement-proposals?minVersion=V` | Propositions déterministes de remboursement en rationnels exacts à une version courante W≥V : `potId`, `potVersion`, `transfers:[{payerId,payeeId,amount:{n,d}}]` |
++| READ GET `/pots/{id}/versions/{V}/settlement-proposals` | Propositions déterministes de remboursement en rationnels exacts à la version historique exacte V |
+ | READ POST `/pots/{id}/versions/{V}/expenses/query` | `{"references":[<référence Expense lue sur ce Pot@V>]}` ; `expenses` avec `reference`, détails et montant |
+ | READ GET `/me/pots?limit=N&cursor=OPAQUE` | `potIds`, `nextCursor` ; pagination indépendante de la disponibilité de lecture directe |
+ | READ GET `/invitations/by-creation-request/{id}` | Accessible au créateur seulement, retourne `link` une fois matérialisé ; pas de secret dans le résultat Command |
+@@ -113,9 +115,15 @@ endpoint de raccourci ou de découverte d'identité étrangère.
+ 
+ Résultats terminaux : `COMPLETED` ou `REJECTED`, raison métier explicite.
+ Une rejection n'est pas un échec de transport. Pour une mutation appliquée,
+-attendre le résultat, récupérer V puis lire courant `minVersion=V`; contrôler
+-le W retourné et lire balance/histoire à **ce même W**. Une course avec un autre
+-writer peut produire W>V. L'histoire demandée à V reste exacte V. Les mutations
++attendre le résultat, récupérer V puis lire courant `minVersion=V` (ou
++`/pots/{id}/settlement-proposals?minVersion=V`) ; contrôler
++le W retourné et lire balance/histoire/propositions à **ce même W**. Pendant la
++fenêtre de matérialisation READ, un appelant déjà autorisé à W<V reçoit `503`,
++tandis qu'après `CreatePot` (V=1 absent de READ) ou après une nouvelle adhésion
++(`AttachShareholderViaInvitation` / `AddShareholders` `SELF` non encore projetée
++sur W<V), la route renvoie un `404` opaque fail-closed : le polling client doit
++donc réessayer avec backoff borné sur **`404` et `503`** jusqu'à obtenir `200`.
++Une course avec un autre writer peut produire W>V. L'histoire demandée à V reste exacte V. Les mutations
+ ordinaires se soumettent à la dernière version observée ; sur conflit métier,
+ relire et demander une nouvelle décision utilisateur avant une nouvelle intention.
+ 

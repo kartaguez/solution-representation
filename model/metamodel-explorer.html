@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SRM v1 — Explorateur Conceptuel du Métamodèle (Standalone Workspace Edition)</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --surface: #0b1220;
+      --border: #334155;
+      --fg: #f1f5f9;
+      --muted: #94a3b8;
+      --primary: #38bdf8;
+      --primary-fg: #082f49;
+      --success: #34d399;
+      --warning: #fbbf24;
+      --error: #f87171;
+      --c1: #f472b6;
+      --c2: #a78bfa;
+      --c3: #38bdf8;
+      --c4: #34d399;
+      --c5: #fbbf24;
+      --c6: #fb923c;
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #f8fafc;
+        --card: #ffffff;
+        --surface: #f1f5f9;
+        --border: #cbd5e1;
+        --fg: #0f172a;
+        --muted: #475569;
+        --primary: #0284c7;
+        --primary-fg: #ffffff;
+        --success: #059669;
+        --warning: #d97706;
+        --error: #dc2626;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+      line-height: 1.5;
+    }
+    .container { max-width: 1280px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+    h1 { font-size: 1.35rem; margin: 4px 0; }
+    h2 { font-size: 1.05rem; margin: 0 0 6px 0; }
+    h3 { font-size: 0.92rem; margin: 0; }
+    p { margin: 4px 0; font-size: 0.85rem; }
+    .muted { color: var(--muted); }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .badge { font-size: 0.75rem; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); }
+    .tabs, .btn-group { display: flex; flex-wrap: wrap; gap: 8px; }
+    button {
+      cursor: pointer;
+      font-size: 0.78rem;
+      padding: 7px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--fg);
+      transition: all 0.15s ease;
+    }
+    button:hover { border-color: var(--primary); }
+    button.active { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); font-weight: 600; }
+    button.dimmed { opacity: 0.35; }
+    .main-grid { display: grid; grid-template-columns: 7fr 5fr; gap: 16px; align-items: start; }
+    @media (max-width: 960px) { .main-grid { grid-template-columns: 1fr; } }
+    .strata-list { display: flex; flex-direction: column; gap: 10px; }
+    .stratum-box { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+    .inspector { position: sticky; top: 16px; display: flex; flex-direction: column; gap: 12px; }
+    .box { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font-size: 0.8rem; }
+    .two-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 680px) { .two-cols { grid-template-columns: 1fr; } }
+    .hidden { display: none !important; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+    th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    input[type="text"] {
+      padding: 7px 12px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--fg); font-size: 0.8rem; width: 280px; max-width: 100%;
+    }
+    ul.clean { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+    .label-up { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 600; margin-bottom: 4px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="card">
+      <div class="row">
+        <div>
+          <span class="badge mono">SRM v1.1.0 — Standalone Offline Explorer</span>
+          <h1>Solution Representation Metamodel (SRM)</h1>
+          <p class="muted">Hypergraphe orienté typé unifiant la chaîne téléologique (L0→L6), la fidélité représentationnelle, les boucles d'émergence Twin Peaks et l'orthogonalité épistémique / probatoire.</p>
+        </div>
+        <div class="btn-group mono">
+          <span class="badge">8 Strates</span>
+          <span class="badge">15 Entités</span>
+          <span class="badge">21 Relations</span>
+        </div>
+      </div>
+      <nav class="tabs" style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border);">
+        <button class="tab-btn active" data-tab="topology">1. Topologie &amp; Entités (L0–L6)</button>
+        <button class="tab-btn" data-tab="simulator">2. Simulateur Épistémique × Assurance</button>
+        <button class="tab-btn" data-tab="relations">3. Catalogue des 21 Relations</button>
+        <button class="tab-btn" data-tab="disciplines">4. Positionnement / 8 Disciplines</button>
+      </nav>
+    </header>
+
+    <section id="tab-topology">
+      <div class="card" style="margin-bottom:14px;">
+        <div class="row" style="margin-bottom:8px;">
+          <span class="label-up">Motifs Conceptuels à Explorer &amp; Discuter</span>
+          <button id="reset-motif">Réinitialiser le filtre</button>
+        </div>
+        <div class="btn-group" id="motif-buttons"></div>
+        <p id="motif-explanation" class="muted" style="margin-top:10px;"></p>
+      </div>
+      <div class="main-grid">
+        <div class="strata-list" id="strata-container"></div>
+        <aside class="card inspector" id="entity-inspector"></aside>
+      </div>
+    </section>
+
+    <section id="tab-simulator" class="hidden">
+      <div class="card">
+        <h2>Simulateur d'Orthogonalité : Statut Épistémique × Posture de Satisfaction (DC-3)</h2>
+        <p class="muted" style="margin-bottom:14px;">Vérifiez comment <code>validate_model.py</code> contrôle indépendamment l'origine de l'affirmation (<code>epistemicStatus</code>) et la démonstration empirique de sa satisfaction (<code>satisfactionPosture</code>).</p>
+        <div class="two-cols" style="margin-bottom:14px;">
+          <div>
+            <div class="label-up">Axe 1 — Statut Épistémique</div>
+            <div class="btn-group" id="sim-epistemic-btns"></div>
+          </div>
+          <div>
+            <div class="label-up">Axe 2 — Posture de Satisfaction</div>
+            <div class="btn-group" id="sim-posture-btns"></div>
+          </div>
+        </div>
+        <div class="btn-group" style="margin-bottom:14px;">
+          <label class="box"><input type="checkbox" id="sim-has-prov" checked /> Provenance présente</label>
+          <label class="box"><input type="checkbox" id="sim-has-env" checked /> <code>validityEnvelope</code> présente</label>
+          <label class="box"><input type="checkbox" id="sim-has-evd" checked /> Preuve entrante (<code>Evidence</code>)</label>
+        </div>
+        <div id="sim-output" class="box"></div>
+      </div>
+    </section>
+
+    <section id="tab-relations" class="hidden">
+      <div class="card">
+        <div class="row" style="margin-bottom:12px;">
+          <h2>Catalogue Normatif des 21 Prédicats Relationnels</h2>
+          <input id="rel-search" type="text" placeholder="Filtrer un prédicat..." />
+        </div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr><th>Prédicat</th><th>Famille</th><th>Signature</th><th>Sémantique</th></tr>
+            </thead>
+            <tbody id="relations-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-disciplines" class="hidden">
+      <div class="two-cols" id="disciplines-grid"></div>
+    </section>
+  </div>
+
+  <script>
+    const STRATA = [
+      { id: "L0_WORLD", code: "L0", label: "Monde Extérieur", subtitle: "Acteurs, événements réels et conventions indépendantes du logiciel", accent: "var(--c1)" },
+      { id: "L1_PURPOSE", code: "L1", label: "Finalités", subtitle: "Raison d'être, problèmes humains visés et valeur attendue", accent: "var(--c2)" },
+      { id: "L2_RESPONSIBILITY", code: "L2", label: "Responsabilités & Représentations", subtitle: "Engagements déontiques, actes déclaratifs, autorité et fidélité", accent: "var(--c3)" },
+      { id: "L3_GUARANTEE", code: "L3", label: "Garanties (Primaires & Dérivées)", subtitle: "Propriétés falsifiables, modalités et enveloppes de validité", accent: "var(--c4)" },
+      { id: "L4_CAPABILITY", code: "L4", label: "Capacités", subtitle: "Pouvoirs d'action fonctionnels ou techniques mutualisables", accent: "var(--c5)" },
+      { id: "L5_DESIGN", code: "L5", label: "Conception & Décisions (ADR)", subtitle: "Architecture logique, protocoles, partitionnement et boucles Twin Peaks", accent: "var(--c6)" },
+      { id: "L6_IMPLEMENTATION", code: "L6", label: "Implémentation", subtitle: "Modules, runtimes, classes, tables SQL, sujets et configurations", accent: "var(--primary)" },
+      { id: "TRANSVERSE", code: "TR", label: "Dimensions Transversales", subtitle: "Preuves, hypothèses, menaces/defeaters et constats de confrontation", accent: "var(--warning)" }
+    ];
+
+    const ENTITIES = [
+      { kind: "WorldActor", stratum: "L0_WORLD", prefix: "WLD-ACT-", summary: "Acteur humain, collectif ou organisation préexistant hors du système.", boundaryRule: "Ne pas confondre la personne physique avec son compte interne ou son jeton OIDC.", requiredAttrs: ["id", "title", "epistemicStatus", "provenance"], genericExample: "Participant à une activité collective / Prescripteur médical.", outRels: ["motivates → Purpose"], inRels: ["represents ← InformationRepresentation"] },
+      { kind: "WorldArtifactOrPhenomenon", stratum: "L0_WORLD", prefix: "WLD-PHN-", summary: "Objet concret, événement réel ou flux financier survenant dans le monde extérieur.", boundaryRule: "Un paiement réel est un phénomène du monde ; sa déclaration à l'API est un ACQUISITION_ACT.", requiredAttrs: ["id", "title", "epistemicStatus", "provenance"], genericExample: "Avance réelle d'une somme pour le groupe.", outRels: ["motivates → Purpose"], inRels: ["represents ← InformationRepresentation", "assumesResponsibilityFor ← Responsibility"] },
+      { kind: "WorldConvention", stratum: "L0_WORLD", prefix: "WLD-CNV-", summary: "Règle sociale, accord collectif ou identité mathématique indépendante de l'informatique.", boundaryRule: "Même sans logiciel, la somme algébrique des soldes d'un partage fermé est nulle.", requiredAttrs: ["id", "title", "epistemicStatus", "provenance"], genericExample: "Convention de répartition pondérée des dépenses.", outRels: ["motivates → Purpose"], inRels: ["represents ← InformationRepresentation", "assumesResponsibilityFor ← Responsibility"] },
+      { kind: "Purpose", stratum: "L1_PURPOSE", prefix: "PUR-", summary: "Finalité humaine et valeur attendue de l'intervention du système.", boundaryRule: "Formulée sans préjuger de l'architecture technique.", requiredAttrs: ["id", "title", "epistemicStatus", "provenance"], genericExample: "Permettre aux participants de connaître leurs positions mutuelles et de solder leurs comptes.", outRels: ["motivates → Responsibility", "decomposesInto → Purpose"], inRels: ["motivates ← World*", "assumesResponsibilityFor ← Responsibility"] },
+      { kind: "Responsibility", stratum: "L2_RESPONSIBILITY", prefix: "RSP-", summary: "Engagement dont le système doit rendre compte vis-à-vis de son environnement.", boundaryRule: "Exprime l'obligation déontique ; ses critères vérifiables sont portés par les Guarantees (L3).", requiredAttrs: ["satisfactionPosture", "uncoveredResidual (INV-CONJ-1)", "epistemicStatus", "provenance"], genericExample: "Maintenir une représentation cohérente des positions comptables.", outRels: ["assumesResponsibilityFor → Purpose|World*", "stewards → InformationRepresentation", "requires → Guarantee"], inRels: ["motivates ← Purpose", "contributesTo ← Capability", "threatens ← ThreatOrFailureMode"] },
+      { kind: "InformationRepresentation", stratum: "L2_RESPONSIBILITY", prefix: "REP-", summary: "Représentation confiée au système ou dérivée par lui, qualifiée par son stade sémiotique et son autorité.", boundaryRule: "Distingue ACQUISITION_ACT (déclaration), AUTHORITATIVE_STATE (source de vérité) et DERIVED_PROJECTION (vue asynchrone).", requiredAttrs: ["representationStage", "authorityPolicy", "fidelityObligations"], genericExample: "Commande Expense admise → Événement Pot en pocoma_write → Projection PotBalance en pocoma_read.", outRels: ["represents → World*", "derivesFromAuthority → InformationRepresentation"], inRels: ["stewards ← Responsibility", "implements ← ImplementationUnit"] },
+      { kind: "Guarantee", stratum: "L3_GUARANTEE", prefix: "GRT-", summary: "Propriété falsifiable (fonctionnelle, comptable, temporelle ou sécuritaire).", boundaryRule: "Sépare DOMAIN_PRIMARY et ARCHITECTURAL_DERIVED ; exige une validityEnvelope dès qu'évaluée.", requiredAttrs: ["guaranteeCategory", "guaranteeOrigin", "modality", "violationCondition (INV-CONJ-2)", "satisfactionPosture", "validityEnvelope"], genericExample: "Somme nulle exacte en rationnels / Convergence READ sous polling permanent.", outRels: ["decomposesInto → Guarantee", "mitigates → ThreatOrFailureMode"], inRels: ["requires ← Responsibility", "guarantees ← Capability|DesignConstruct", "inducesGuarantee ← DesignDecision", "constrainsGuarantee ← DesignDecision|Assumption", "verifies ← Evidence"] },
+      { kind: "Capability", stratum: "L4_CAPABILITY", prefix: "CAP-", summary: "Moyen d'action observable du système, décomposable et mutualisable.", boundaryRule: "Indépendant du mécanisme concret choisi en L5.", requiredAttrs: ["id", "title", "epistemicStatus", "provenance"], genericExample: "Admission idempotente d'intentions d'écriture / Calcul rationnel exact des parts.", outRels: ["contributesTo → Responsibility|Guarantee", "guarantees → Guarantee", "decomposesInto → Capability"], inRels: ["contributesTo ← DesignConstruct", "implements ← ImplementationUnit"] },
+      { kind: "DesignConstruct", stratum: "L5_DESIGN", prefix: "DSN-", summary: "Composant logique, protocole, partitionnement ou structure de données.", boundaryRule: "Décrit l'organisation architecturale choisie pour réaliser une capacité.", requiredAttrs: ["id", "title", "epistemicStatus", "provenance"], genericExample: "Protocole de bail SQL 30s avec renewBatch et fencing strict.", outRels: ["contributesTo → Capability", "guarantees → Guarantee", "introducesThreat → ThreatOrFailureMode", "mitigates → ThreatOrFailureMode"], inRels: ["implements ← ImplementationUnit"] },
+      { kind: "DesignDecision", stratum: "L5_DESIGN", prefix: "ADR-", summary: "Arbitrage d'architecture documentant alternatives, compromis et rétroactions Twin Peaks.", boundaryRule: "Porte les relations montantes inducesGuarantee, constrainsGuarantee et introducesThreat.", requiredAttrs: ["alternativesConsidered", "tradeoffs"], genericExample: "Core NATS cantonné aux signaux volatils 0-octet post-COMMIT, PostgreSQL seule autorité.", outRels: ["inducesGuarantee → Guarantee", "constrainsGuarantee → Guarantee", "introducesThreat → ThreatOrFailureMode"], inRels: [] },
+      { kind: "ImplementationUnit", stratum: "L6_IMPLEMENTATION", prefix: "IMP-", summary: "Élément concret du dépôt : module Maven, runtime, classe, méthode, table SQL, configuration.", boundaryRule: "Granularité adaptative : 100 % des modules/runtimes, zoom symbole sur les chaînes critiques.", requiredAttrs: ["unitType", "provenance"], genericExample: "domain-pot, engine-materialize-pot, table v3_write.pot_event.", outRels: ["implements → DesignConstruct|Capability|InformationRepresentation", "dependsOn → ImplementationUnit"], inRels: ["verifies ← Evidence"] },
+      { kind: "Evidence", stratum: "TRANSVERSE", prefix: "EVD-", summary: "Élément probatoire falsifiable (test unitaire/intégration/E2E, ArchUnit, contrainte SQL).", boundaryRule: "Précise obligatoirement falsifiedProperty et harnessAssumptions.", requiredAttrs: ["evidenceKind", "falsifiedProperty", "harnessAssumptions", "testedMechanismIds (INV-CONJ-4)"], genericExample: "Test d'intégration de matérialisation incrémentale N-M sur PostgreSQL 17.", outRels: ["verifies → Guarantee|ImplementationUnit", "supports → Guarantee"], inRels: ["conditions ← Assumption"] },
+      { kind: "Assumption", stratum: "TRANSVERSE", prefix: "ASM-", summary: "Hypothèse explicite ou implicite conditionnant la tenue d'une garantie ou d'une preuve.", boundaryRule: "Distingue EXPLICIT et IMPLICIT.", requiredAttrs: ["explicitness"], genericExample: "Bonne foi déclarative des participants / Instance PostgreSQL locale unique.", outRels: ["conditions → Guarantee|Evidence|DesignConstruct"], inRels: ["highlightsFinding ← EpistemicFinding"] },
+      { kind: "ThreatOrFailureMode", stratum: "TRANSVERSE", prefix: "THR-", summary: "Risque, panne, course critique ou dette technique menaçant une garantie (Defeater).", boundaryRule: "Peut être externe ou induit par un choix L5.", requiredAttrs: ["id", "title"], genericExample: "Décalage de lecture entre CommandResult (critical-read) et PotBalance (pot-read).", outRels: ["threatens → Guarantee|Responsibility|InformationRepresentation"], inRels: ["introducesThreat ← DesignDecision|DesignConstruct", "mitigates ← DesignConstruct|Guarantee"] },
+      { kind: "EpistemicFinding", stratum: "TRANSVERSE", prefix: "FND-", summary: "Anomalie diagnostiquée par la confrontation Intentions × Implémentation × Preuves.", boundaryRule: "Réifie les lacunes, contradictions, mécanismes orphelins et preuves sous-dimensionnées.", requiredAttrs: ["findingType", "severity"], genericExample: "Responsabilité métier évoquée sans capacité ni endpoint correspondant.", outRels: ["highlightsFinding → *"], inRels: [] }
+    ];
+
+    const MOTIFS = [
+      { id: "fidelity", label: "Chaîne de Fidélité Représentationnelle (DC-2)", highlights: ["WorldArtifactOrPhenomenon", "WorldConvention", "Responsibility", "InformationRepresentation", "Guarantee", "ImplementationUnit"], explanation: "Distingue le fait réel hors machine (L0), l'acte déclaratif admis, l'état faisant autorité (WRITE) et la projection dérivée asynchrone (READ)." },
+      { id: "twinpeaks", label: "Boucle d'Émergence Twin Peaks (DC-1)", highlights: ["Guarantee", "DesignConstruct", "DesignDecision", "ThreatOrFailureMode", "Assumption"], explanation: "Une décision d'architecture (L5) crée de nouvelles menaces, induit des garanties techniques dérivées (L3) et conditionne les garanties métier." },
+      { id: "assurance", label: "Triangle Preuve × Enveloppe × Defeater (DC-3)", highlights: ["Guarantee", "ImplementationUnit", "Evidence", "Assumption", "ThreatOrFailureMode", "EpistemicFinding"], explanation: "Une preuve ne soutient une garantie qu'à l'intérieur d'une enveloppe explicite d'hypothèses et face aux defeaters identifiés." },
+      { id: "blast", label: "Rayon d'Impact (Blast Radius)", highlights: ["ImplementationUnit", "DesignConstruct", "Capability", "Guarantee", "InformationRepresentation", "Responsibility"], explanation: "Permet de remonter depuis un module ou une table SQL vers toutes les garanties et responsabilités mises en jeu par une modification." }
+    ];
+
+    const RELATIONS = [
+      { p: "represents", f: "Sémiotique", sig: "InformationRepresentation | DesignConstruct → World*", d: "Désigne le référent du monde extérieur représenté symboliquement." },
+      { p: "derivesFromAuthority", f: "Sémiotique", sig: "InformationRepresentation → InformationRepresentation", d: "Relie une vue dérivée à sa source d'autorité amont." },
+      { p: "motivates", f: "Téléologique", sig: "World* → Purpose ; Purpose → Responsibility", d: "Justification d'existence ascendante." },
+      { p: "assumesResponsibilityFor", f: "Déontique", sig: "Responsibility → Purpose | World*", d: "Engagement du système vis-à-vis d'un besoin ou d'une convention." },
+      { p: "stewards", f: "Déontique", sig: "Responsibility → InformationRepresentation", d: "Gouvernance de fidélité, d'autorité ou d'accès sur une représentation." },
+      { p: "requires", f: "Normative", sig: "Responsibility → Guarantee ; Capability → Capability", d: "Dépendance normative ou fonctionnelle." },
+      { p: "guarantees", f: "Mécaniste", sig: "Capability | DesignConstruct → Guarantee [causalRole]", d: "INV-CONJ-3 : exige causalRole ∈ {CONSTITUTIVE_NECESSARY, ACCELERATING_OPTIMIZATION, DEFENSIVE_REDUNDANT}." },
+      { p: "decomposesInto", f: "Structurelle", sig: "X → X (même strate)", d: "DAG strictement acyclique interne à une strate." },
+      { p: "contributesTo", f: "Mécaniste", sig: "Capability → Responsibility|Guarantee ; Design → Capability", d: "Participation partielle à la cible." },
+      { p: "implements", f: "Ancrage", sig: "ImplementationUnit → Design | Capability | Representation", d: "Réalisation concrète dans le dépôt." },
+      { p: "dependsOn", f: "Couplage", sig: "ImplementationUnit | Design | Capability → *", d: "Dépendance technique ou opérationnelle." },
+      { p: "inducesGuarantee", f: "Twin Peaks", sig: "DesignDecision | DesignConstruct → Guarantee", d: "Fait émerger une garantie technique dérivée." },
+      { p: "constrainsGuarantee", f: "Twin Peaks", sig: "DesignDecision | Design | Assumption → Guarantee", d: "Restreint ou rend conditionnelle une garantie métier." },
+      { p: "introducesThreat", f: "Twin Peaks", sig: "DesignDecision | DesignConstruct → Threat", d: "Mode de défaillance créé par un choix d'architecture." },
+      { p: "mitigates", f: "Assurance", sig: "Capability | Design | Implementation | Guarantee → Threat", d: "Réduit ou neutralise une menace." },
+      { p: "threatens", f: "Assurance", sig: "Threat → Guarantee | Responsibility | Representation", d: "Risque ou defeater pesant sur une propriété." },
+      { p: "conditions", f: "Rely-Guarantee", sig: "Assumption → Guarantee | Evidence | Design", d: "Condition requise pour la validité de la cible." },
+      { p: "verifies", f: "Probatoire", sig: "Evidence → Guarantee | ImplementationUnit", d: "Épreuve de réfutation directe dans l'enveloppe de validité." },
+      { p: "supports", f: "Probatoire", sig: "Evidence | DesignDecision | ImplementationUnit → *", d: "Étayage indirect ou partiel." },
+      { p: "contradicts", f: "Épistémique", sig: "* → *", d: "Incompatibilité constatée entre deux assertions ou sources." },
+      { p: "highlightsFinding", f: "Épistémique", sig: "EpistemicFinding → *", d: "Cible d'un constat d'écart issu de la confrontation." }
+    ];
+
+    const DISCIPLINES = [
+      { name: "1. Ingénierie des exigences (Problem Frames & KAOS)", refs: "Jackson, van Lamsweerde", kept: "Séparation Monde indicatif / Exigence optative / Spécification et obstacles.", delta: "Continuité complète jusqu'au code, au SQL et aux garanties émergentes de l'asynchronisme." },
+      { name: "2. Assurance Cases (GSN & Eliminative Argumentation)", refs: "Kelly, Goodenough & Weinstock", kept: "Argumentation structurée par élimination de Defeaters.", delta: "Unifiée au graphe d'architecture et de représentation plutôt qu'isolée dans un dossier statique." },
+      { name: "3. Méthodes formelles & Rely-Guarantee", refs: "Lamport, Cliff Jones", kept: "Safety vs Liveness et hypothèses Rely conditionnant toute Guarantee.", delta: "Passage à l'échelle sur systèmes industriels complets via gradation épistémique explicite." },
+      { name: "4. Ontologies des SI (BWW & UFO)", refs: "Wand & Weber, Guizzardi", kept: "Théorie de la fidélité représentationnelle et engagements sociaux.", delta: "Cycle de vie dynamique ACQUISITION_ACT → AUTHORITATIVE_STATE → DERIVED_PROJECTION." },
+      { name: "5. Architecture logicielle (Twin Peaks, C4, ADR)", refs: "Nuseibeh, Brown, Nygard", kept: "Co-évolution exigences/architecture et décisions ADR.", delta: "Relations formelles montantes inducesGuarantee, constrainsGuarantee et introducesThreat." },
+      { name: "6. Knowledge Graphs & Provenance", refs: "RDF-star, LPG, PROV-O", kept: "Assertions réifiées avec provenance multi-sources.", delta: "8 invariants sémantiques normatifs évitant le graphe plat sans sémantique de preuve." },
+      { name: "7. Traçabilité logicielle", refs: "Gotel & Finkelstein, OSLC", kept: "Traçabilité pré-exigences et analyse d'impact.", delta: "21 prédicats typés remplaçant le lien syntaxique faible tracesTo." },
+      { name: "8. Vérification logicielle par tranches", refs: "Popper, Property Testing", kept: "Tests compris comme réfutations bornées par les hypothèses du harnais.", delta: "Visibilité immédiate de l'écart entre tests verts et enveloppe réelle de garantie." }
+    ];
+
+    let selectedEntityKind = "InformationRepresentation";
+    let activeMotifId = null;
+    let simEpistemic = "DECLARED";
+    let simPosture = "PARTIALLY_SUPPORTED";
+
+    function renderMotifs() {
+      const wrap = document.getElementById("motif-buttons");
+      wrap.innerHTML = MOTIFS.map(m => `<button data-motif="${m.id}" class="${activeMotifId === m.id ? 'active' : ''}">${m.label}</button>`).join("");
+      const current = MOTIFS.find(m => m.id === activeMotifId);
+      document.getElementById("motif-explanation").textContent = current ? current.explanation : "Sélectionnez un motif conceptuel ou cliquez sur une entité pour inspecter ses règles.";
+      wrap.querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+        const id = b.getAttribute("data-motif");
+        activeMotifId = activeMotifId === id ? null : id;
+        if (activeMotifId) {
+          const motif = MOTIFS.find(m => m.id === activeMotifId);
+          if (!motif.highlights.includes(selectedEntityKind)) selectedEntityKind = motif.highlights[0];
+        }
+        renderMotifs(); renderStrata(); renderInspector();
+      }));
+    }
+
+    function renderStrata() {
+      const activeMotif = MOTIFS.find(m => m.id === activeMotifId);
+      const c = document.getElementById("strata-container");
+      c.innerHTML = STRATA.map(s => {
+        const ents = ENTITIES.filter(e => e.stratum === s.id);
+        return `
+          <div class="stratum-box" style="border-left: 4px solid ${s.accent};">
+            <div class="row" style="margin-bottom:8px;">
+              <div><span class="badge mono">${s.code}</span> <strong style="margin-left:6px;">${s.label}</strong></div>
+              <span class="muted" style="font-size:0.78rem;">${s.subtitle}</span>
+            </div>
+            <div class="btn-group">
+              ${ents.map(e => {
+                const sel = e.kind === selectedEntityKind ? "active" : "";
+                const dim = activeMotif && !activeMotif.highlights.includes(e.kind) ? "dimmed" : "";
+                return `<button data-kind="${e.kind}" class="mono ${sel} ${dim}">${e.kind} <span style="opacity:0.75;">(${e.prefix}*)</span></button>`;
+              }).join("")}
+            </div>
+          </div>`;
+      }).join("");
+      c.querySelectorAll("button[data-kind]").forEach(b => b.addEventListener("click", () => {
+        selectedEntityKind = b.getAttribute("data-kind");
+        renderStrata(); renderInspector();
+      }));
+    }
+
+    function renderInspector() {
+      const e = ENTITIES.find(x => x.kind === selectedEntityKind) || ENTITIES[0];
+      document.getElementById("entity-inspector").innerHTML = `
+        <div>
+          <span class="badge mono">${e.stratum} • ${e.prefix}*</span>
+          <h2 class="mono" style="margin-top:8px;">${e.kind}</h2>
+          <p>${e.summary}</p>
+        </div>
+        <div>
+          <div class="label-up">Critère de frontière ontologique</div>
+          <div class="box">${e.boundaryRule}</div>
+        </div>
+        <div>
+          <div class="label-up">Attributs clés</div>
+          <div class="btn-group">${e.requiredAttrs.map(a => `<span class="badge mono">${a}</span>`).join("")}</div>
+        </div>
+        <div class="two-cols">
+          <div>
+            <div class="label-up">Relations sortantes</div>
+            <ul class="clean mono">${e.outRels.map(r => `<li class="box">${r}</li>`).join("") || '<li class="muted">Aucune</li>'}</ul>
+          </div>
+          <div>
+            <div class="label-up">Relations entrantes</div>
+            <ul class="clean mono">${e.inRels.map(r => `<li class="box">${r}</li>`).join("") || '<li class="muted">Aucune</li>'}</ul>
+          </div>
+        </div>
+        <div>
+          <div class="label-up">Illustration</div>
+          <p class="muted">${e.genericExample}</p>
+        </div>`;
+    }
+
+    function renderSimulator() {
+      const eps = ["DECLARED", "INFERRED", "HYPOTHETICAL", "UNKNOWN", "CONTRADICTED"];
+      const pos = ["UNASSESSED", "PARTIALLY_SUPPORTED", "VERIFIED_IN_SCOPE", "REFUTED"];
+      document.getElementById("sim-epistemic-btns").innerHTML = eps.map(v => `<button data-ep="${v}" class="mono ${simEpistemic===v?'active':''}">${v}</button>`).join("");
+      document.getElementById("sim-posture-btns").innerHTML = pos.map(v => `<button data-pos="${v}" class="mono ${simPosture===v?'active':''}">${v}</button>`).join("");
+      document.querySelectorAll("button[data-ep]").forEach(b => b.addEventListener("click", () => { simEpistemic = b.getAttribute("data-ep"); renderSimulator(); }));
+      document.querySelectorAll("button[data-pos]").forEach(b => b.addEventListener("click", () => { simPosture = b.getAttribute("data-pos"); renderSimulator(); }));
+
+      const hasProv = document.getElementById("sim-has-prov").checked;
+      const hasEnv = document.getElementById("sim-has-env").checked;
+      const hasEvd = document.getElementById("sim-has-evd").checked;
+      const errors = [];
+      if (["DECLARED", "INFERRED", "CONTRADICTED"].includes(simEpistemic) && !hasProv) errors.push("Violation INV-PROV-1 : provenance obligatoire pour " + simEpistemic + ".");
+      if (["PARTIALLY_SUPPORTED", "VERIFIED_IN_SCOPE"].includes(simPosture) && !hasEnv) errors.push("Violation INV-ASSUR-1a : validityEnvelope obligatoire pour " + simPosture + ".");
+      if (["PARTIALLY_SUPPORTED", "VERIFIED_IN_SCOPE"].includes(simPosture) && !hasEvd) errors.push("Violation INV-ASSUR-1b : Evidence entrante obligatoire pour " + simPosture + ".");
+      if (simEpistemic === "UNKNOWN" && ["PARTIALLY_SUPPORTED", "VERIFIED_IN_SCOPE"].includes(simPosture)) errors.push("Incohérence épistémique : une garantie UNKNOWN ne peut pas être déclarée vérifiée.");
+
+      document.getElementById("sim-output").innerHTML = `
+        <div class="row">
+          <span class="mono"><strong>${simEpistemic}</strong> × <strong>${simPosture}</strong></span>
+          <strong style="color:${errors.length ? 'var(--error)' : 'var(--success)'}">${errors.length ? 'REJETÉ PAR VALIDATE_MODEL.PY' : 'VALIDE (SRM v1)'}</strong>
+        </div>
+        ${errors.length ? `<ul style="color:var(--error); margin:8px 0 0 18px;">${errors.map(e => `<li>${e}</li>`).join("")}</ul>` : `<p class="muted" style="margin-top:8px;">Cette combinaison respecte tous les invariants d'orthogonalité épistémique et probatoire.</p>`}
+      `;
+    }
+
+    function renderRelations(q = "") {
+      const f = q.toLowerCase();
+      document.getElementById("relations-tbody").innerHTML = RELATIONS
+        .filter(r => !f || r.p.toLowerCase().includes(f) || r.f.toLowerCase().includes(f) || r.d.toLowerCase().includes(f))
+        .map(r => `<tr><td class="mono"><strong>${r.p}</strong></td><td><span class="badge">${r.f}</span></td><td class="mono muted">${r.sig}</td><td>${r.d}</td></tr>`).join("");
+    }
+
+    function renderDisciplines() {
+      document.getElementById("disciplines-grid").innerHTML = DISCIPLINES.map(d => `
+        <div class="card">
+          <h3>${d.name}</h3>
+          <div class="muted" style="font-size:0.76rem; margin-bottom:8px;">${d.refs}</div>
+          <p><strong>Apport intégré :</strong> ${d.kept}</p>
+          <p><strong>Dépassement SRM :</strong> ${d.delta}</p>
+        </div>`).join("");
+    }
+
+    document.getElementById("reset-motif").addEventListener("click", () => { activeMotifId = null; renderMotifs(); renderStrata(); });
+    ["sim-has-prov", "sim-has-env", "sim-has-evd"].forEach(id => document.getElementById(id).addEventListener("change", renderSimulator));
+    document.getElementById("rel-search").addEventListener("input", e => renderRelations(e.target.value));
+    document.querySelectorAll(".tab-btn").forEach(btn => btn.addEventListener("click", () => {
+      const t = btn.getAttribute("data-tab");
+      ["topology", "simulator", "relations", "disciplines"].forEach(x => document.getElementById("tab-" + x).classList.toggle("hidden", x !== t));
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.getAttribute("data-tab") === t));
+    }));
+
+    renderMotifs(); renderStrata(); renderInspector(); renderSimulator(); renderRelations(); renderDisciplines();
+  </script>
+</body>
+</html>

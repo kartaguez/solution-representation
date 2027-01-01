@@ -1,0 +1,119 @@
+{
+  "capturedAt": "2026-12-31T18:24:00+01:00",
+  "subjectRepository": {
+    "name": "pocoma",
+    "remoteUrl": "https://github.com/kartaguez/pocoma",
+    "localPath": "/Users/julien.guezennec/Dev/projects/pocoma",
+    "gitRevision": "f52ac322e1cb28ccb6eadf6d0340508d9a597c4e",
+    "branch": "main",
+    "workingTreeClean": false,
+    "workingTreeOverlay": "Pre-existing uncommitted local work from 2026-12-01 (22 modified files across write-admission modules/specs/tests + untracked docs/v3/S1-00_Global_Intent_Uniqueness_Report.md implementing global intent uniqueness S1-00).",
+    "integritySha256": "d207d92edf51f6ad0c33285b42727830b410693207d012d5007f8b91274970f9",
+    "readOnlyPolicy": "STRICT_READ_ONLY_STATIC_ANALYSIS"
+  },
+  "excludedPaths": [
+    "app/**/target/**",
+    ".git/**",
+    ".pocoma-local/**",
+    ".worktrees/**",
+    "certification-raw/**"
+  ],
+  "exclusionRationale": "CRITICAL FINDING: app/**/target/** contains stale compiled test-classes from historical V2 migration chains (V1..V31) that no longer exist in active V3 src/main/resources. Excluding target/ prevents false contradictions.",
+  "buildModules": {
+    "count": 43,
+    "aggregatorPom": "app/pom.xml",
+    "families": {
+      "domain": ["domain-pot", "domain-identity", "domain-projection", "domain-consumption"],
+      "contract": ["contract-authentication", "contract-write-admission", "contract-read-query", "contract-consumption"],
+      "port": ["port-transaction", "port-projection"],
+      "engine_write_and_admit": ["engine-admit-command", "engine-admit-identity", "engine-write-pot", "engine-write-identity"],
+      "engine_materialize": ["engine-materialize-pot", "engine-materialize-identity", "engine-materialize-results"],
+      "engine_read": ["engine-read-pot", "engine-read-identity", "engine-read-results", "engine-read-execution"],
+      "orchestrator_and_supra": ["orchestrator-consumption", "supra-polling-consumption", "supra-web-write", "supra-web-read"],
+      "infra": ["infra-tx-spring", "infra-security-spring", "infra-postgres-core", "infra-postgres-write", "infra-postgres-read", "infra-postgres-write-source-read", "infra-wakeup-nats", "infra-observability-micrometer"],
+      "compose": ["compose-web-write-postgres", "compose-polling-burnable-write-postgres", "compose-polling-nonburnable-materialize-postgres", "compose-web-read-postgres"],
+      "runtime": ["runtime-web-write", "runtime-web-read", "runtime-worker-process", "runtime-worker-materialize", "runtime-monolith"],
+      "verification": ["architecture-tests"]
+    }
+  },
+  "activeSqlMigrations": {
+    "writeStore": [
+      "app/infra-postgres-write/src/main/resources/db/write/migration/V1__initial_schema.sql",
+      "app/infra-postgres-write/src/main/resources/db/write/migration/V2__server_assigned_pot_identities.sql"
+    ],
+    "readStore": [
+      "app/infra-postgres-read/src/main/resources/db/read/migration/V1__initial_schema.sql",
+      "app/infra-postgres-read/src/main/resources/db/read/migration/V2__pot_balance_aggregate.sql",
+      "app/infra-postgres-read/src/main/resources/db/read/migration/V3__pot_version_radix16.sql",
+      "app/infra-postgres-read/src/main/resources/db/read/migration/V4__pot_balance_shared_storage.sql",
+      "app/infra-postgres-read/src/main/resources/db/read/migration/V4.1__server_assigned_pot_identities.sql",
+      "app/infra-postgres-read/src/main/resources/db/read/availability/migration/V5__projection_availability.sql",
+      "app/infra-postgres-read/src/main/resources/db/read/pilot/migration/V5__command_result_availability.sql"
+    ]
+  },
+  "runtimeTopologyReference": {
+    "composeFile": "docker-compose.v3-five-runtimes.yml",
+    "topologyCode": "T1A",
+    "jvmRuntimes": ["http-write", "http-read", "command-worker", "critical-read-worker", "pot-read-worker"],
+    "infrastructureContainers": ["postgres", "keycloak", "nats", "prometheus", "grafana"]
+  },
+  "sourceTiers": {
+    "T0_EXTERNAL_FRAMING": [
+      "../solution-representation/context/vision.md",
+      "../solution-representation/context/pocoma-case-study.md"
+    ],
+    "T1_EXECUTABLE_TRUTH": [
+      "app/pom.xml",
+      "app/*/pom.xml",
+      "app/*/src/main/**",
+      "docker-compose.v3-five-runtimes.yml",
+      "docker/**",
+      "pocoma-local",
+      "scripts/local/**",
+      "scripts/v3/*.sql"
+    ],
+    "T2_FALSIFICATION_HARNESS": [
+      "app/*/src/test/**",
+      "app/architecture-tests/**",
+      "scripts/bruno-v3/**",
+      "scripts/testing/**"
+    ],
+    "T3_NORMATIVE_INTENT": [
+      "README.md",
+      "docs/architecture/*.md",
+      "docs/reference/*.md",
+      "docs/guides/*.md",
+      "docs/v3/SPEC-01_Pot_Domain.md",
+      "docs/v3/SPEC-02_Identity_Domain.md",
+      "docs/v3/SPEC-03_Events_Requests_Consumables.md",
+      "docs/v3/SPEC-04_Read_Projections.md",
+      "docs/v3/SPEC-05_Consumption_Discovery.md",
+      "docs/v3/SPEC-06_Supra_Contracts.md",
+      "docs/v3/SPEC-07_Transverse_Requirements.md",
+      "docs/v3/SPEC-08_Observability.md",
+      "docs/v3/SPEC-09_Performance.md",
+      "docs/v3/SPEC-10_Test_Certification.md",
+      "docs/v3/V3_Canon_and_Roadmap.md"
+    ],
+    "T4_OPERATIONAL_QUALIFICATION": [
+      "docs/testing/Reactor_Verification_Policy.md",
+      "docs/internal/debts/**",
+      "docs/v3/L7_5_Final_Closure_Dossier.md",
+      "docs/v3/L7_Final_Global_Qualification_Dossier.md",
+      "docs/v3/L7_I4_Anomalies_and_Reservations_Register.md",
+      "docs/v3/L1_F2_Invariant_Matrix.md",
+      "docs/v3/L5_I2_Requirement_Evidence_Matrix.md",
+      "docs/v3/S1-00_Global_Intent_Uniqueness_Report.md",
+      "docs/operations/*.md"
+    ],
+    "T5_HISTORICAL_ARCHIVE": [
+      "docs/archive/**",
+      "docs/internal/plans/**"
+    ]
+  },
+  "agentReadAllowlists": {
+    "01-top-down-intent-analyst": ["T0_EXTERNAL_FRAMING", "T3_NORMATIVE_INTENT"],
+    "02-bottom-up-impl-analyst": ["T1_EXECUTABLE_TRUTH"],
+    "03-evidence-assessor": ["T2_FALSIFICATION_HARNESS", "T4_OPERATIONAL_QUALIFICATION", "T1_EXECUTABLE_TRUTH (target inspection only)"]
+  }
+}

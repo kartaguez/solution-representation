@@ -1,0 +1,17 @@
+{
+  "name": "solution-representation-mcp",
+  "version": "1.0.0",
+  "description": "Read-only MCP server exposing SRM v1.2 Solution Representation graphs (teleology, blast radius, epistemic radar, causal scenarios, Git anti-staleness) to AI coding agents.",
+  "type": "module",
+  "bin": {
+    "solution-representation-mcp": "./src/server.js"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test tests/mcpServer.test.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.0",
+    "zod": "^3.25.0"
+  }
+}

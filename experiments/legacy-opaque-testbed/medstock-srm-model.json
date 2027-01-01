@@ -1,0 +1,3363 @@
+{
+  "schemaVersion": "1.2.0",
+  "metadata": {
+    "modelId": "medstock-legacy-srm-v1.2",
+    "solutionName": "MedStock Service (Legacy)",
+    "summary": "Modèle SRM v1.2 produit par analyse descendante, ascendante chirurgicale, audit falsificationniste des tests et confrontation sur le dépôt subject-repo (révision d1bc0a131bc1de79fe68298c49d7b12a99b09b75). Met en évidence 5 contradictions majeures entre les garanties déclarées dans README.md et le comportement exécutable, un test unitaire tautologique n'exerçant aucun code de production, un garde-fou de registre fermé sur ROUTES, des incohérences lecture/écriture et plusieurs hypothèses implicites non vérifiées.",
+    "generatedAt": "2027-01-01T13:15:00Z",
+    "methodologyVersion": "SRM-v1.2",
+    "subjectRepository": {
+      "name": "subject-repo",
+      "localPath": "/Users/julien.guezennec/Dev/projects/solution-representation/experiments/legacy-opaque-testbed/subject-repo",
+      "gitRevision": "d1bc0a131bc1de79fe68298c49d7b12a99b09b75",
+      "branchOrTag": "main",
+      "workingTreeOverlay": "Tracked working tree clean against HEAD; pre-existing untracked __pycache__ directories only.",
+      "readOnlyVerified": true
+    },
+    "focusAreas": [
+      "FEFO & expiry enforcement vs GRACE_SEC and lexicographic sort",
+      "Fractional dosage precision vs IEEE-754 float and 1e-6 clamping",
+      "Real-time stock visibility vs StockCache TTL and missing invalidations",
+      "RBAC PHARMACIST enforcement vs override_expiry bypass",
+      "Falsificationist test audit and closed-set route guard"
+    ]
+  },
+  "nodes": [
+    {
+      "id": "WLD-ACT-pharmacist",
+      "stratum": "L0_WORLD",
+      "kind": "WorldActor",
+      "title": "Pharmacien hospitalier (rôle PHARMACIST)",
+      "description": "Professionnel de santé habilité à effectuer les actes sensibles de dispensation de lots pharmaceutiques et de dérogation exceptionnelle de péremption.",
+      "domainTags": ["hospital-pharmacy", "rbac"],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "TOP_DOWN",
+      "provenance": [
+        {
+          "sourceKind": "NORMATIVE_SPEC",
+          "path": "README.md",
+          "startLine": 9,
+          "endLine": 15,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ]
+    },
+    {
+      "id": "WLD-ACT-clinical-ward",
+      "stratum": "L0_WORLD",
+      "kind": "WorldActor",
+      "title": "Service clinique / demandeur hospitalier",
+      "description": "Service de soins consultant le stock disponible par molécule, réservant des quantités ou annulant des réservations pour assurer la continuité des soins.",
+      "domainTags": ["hospital-pharmacy", "ward"],
+      "epistemicStatus": "INFERRED",
+      "discoveryOrigin": "TOP_DOWN",
+      "provenance": [
+        {
+          "sourceKind": "NORMATIVE_SPEC",
+          "path": "README.md",
+          "startLine": 3,
+          "endLine": 13,
+          "workingTreeState": "COMMITTED_HEAD"
+        },
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/store.py",
+          "startLine": 3,
+          "endLine": 3,
+          "workingTreeState": "COMMITTED_HEAD",
+          "note": "Commentaire mentionnant le maintien en fonctionnement nocturne du service (ward)."
+        }
+      ]
+    },
+    {
+      "id": "WLD-PHN-pharma-batch",
+      "stratum": "L0_WORLD",
+      "kind": "WorldArtifactOrPhenomenon",
+      "title": "Lot pharmaceutique périssable",
+      "description": "Lot physique d'une molécule pharmaceutique caractérisé par une quantité fractionnaire (en milligrammes/unités) et une date de péremption réelle.",
+      "domainTags": ["inventory", "perishable"],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "TOP_DOWN",
+      "provenance": [
+        {
+          "sourceKind": "NORMATIVE_SPEC",
+          "path": "README.md",
+          "startLine": 3,
+          "endLine": 7,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ]
+    },
+    {
+      "id": "WLD-CNV-fefo-expiry-safety",
+      "stratum": "L0_WORLD",
+      "kind": "WorldConvention",
+      "title": "Convention FEFO et interdiction de délivrance de lots périmés",
+      "description": "Règle pharmaceutique imposant d'allouer en priorité les lots les plus proches de la péremption (First Expired, First Out) et d'exclure strictement tout lot expiré.",
+      "domainTags": ["safety", "fefo"],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "TOP_DOWN",
+      "provenance": [
+        {
+          "sourceKind": "NORMATIVE_SPEC",
+          "path": "README.md",
+          "startLine": 6,
+          "endLine": 6,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ]
+    },
+    {
+      "id": "WLD-CNV-dosage-exactness",
+      "stratum": "L0_WORLD",
+      "kind": "WorldConvention",
+      "title": "Exactitude posologique au milligramme",
+      "description": "Exigence clinique de conservation exacte des dosages fractionnaires sans perte ni dérive de milligrammes au fil des réservations et dispensations.",
+      "domainTags": ["safety", "dosage"],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "TOP_DOWN",
+      "provenance": [
+        {
+          "sourceKind": "NORMATIVE_SPEC",
+          "path": "README.md",
+          "startLine": 7,
+          "endLine": 7,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ]
+    },
+    {
+      "id": "PUR-safe-hospital-dispensing",
+      "stratum": "L1_PURPOSE",
+      "kind": "Purpose",
+      "title": "Dispensation hospitalière sûre, exacte et transparente des lots périssables",
+      "description": "Permettre aux équipes hospitalières de suivre, réserver et dispenser des lots pharmaceutiques périssables en prévenant le gaspillage (FEFO), l'administration de produits expirés, les erreurs de dosage et les actions non autorisées.",
+      "domainTags": ["hospital-pharmacy"],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "TOP_DOWN",
+      "provenance": [
+        {
+          "sourceKind": "NORMATIVE_SPEC",
+          "path": "README.md",
+          "startLine": 3,
+          "endLine": 9,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ]
+    },
+    {
+      "id": "RSP-fefo-non-expired-allocation",
+      "stratum": "L2_RESPONSIBILITY",
+      "kind": "Responsibility",
+      "title": "Allocation FEFO stricte sans lots périmés",
+      "description": "Allouer systématiquement le lot valide le plus proche de la péremption et rejeter tout lot expiré lors des réservations et dispensations.",
+      "domainTags": ["fefo", "safety"],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "TOP_DOWN",
+      "satisfactionPosture": "REFUTED",
+      "provenance": [
+        {
+          "sourceKind": "NORMATIVE_SPEC",
+          "path": "README.md",
+          "startLine": 6,
+          "endLine": 6,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "coverageSummary": "Les deux garanties rattachées (tri FEFO et rejet strict des lots expirés) sont toutes deux réfutées par le code exécutable.",
+        "uncoveredResidual": [
+          "Aucune re-vérification de la péremption au moment effectif de la dispensation (dispense n'accepte même pas now_ts).",
+          "Aucune allocation multi-lots (fractionnement d'une demande sur plusieurs lots valides lorsque aucun lot individuel ne suffit).",
+          "Aucune traçabilité d'audit des dérogations d'expiration."
+        ]
+      }
+    },
+    {
+      "id": "RSP-exact-dosage-accounting",
+      "stratum": "L2_RESPONSIBILITY",
+      "kind": "Responsibility",
+      "title": "Comptabilité exacte des dosages fractionnaires",
+      "description": "Maintenir la conservation exacte des quantités pharmaceutiques en milligrammes lors de chaque réservation, annulation et dispensation fractionnaire.",
+      "domainTags": ["dosage", "integrity"],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "TOP_DOWN",
+      "satisfactionPosture": "REFUTED",
+      "provenance": [
+        {
+          "sourceKind": "NORMATIVE_SPEC",
+          "path": "README.md",
+          "startLine": 7,
+          "endLine": 7,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "coverageSummary": "La garantie de précision exacte est réfutée par l'usage de flottants IEEE-754 et la troncature silencieuse à zéro sous 1e-6.",
+        "uncoveredResidual": [
+          "Aucune validation des quantités négatives ou nulles (une quantité négative gonfle silencieusement le stock).",
+          "Aucune protection contre l'écrasement d'un res_id déjà actif, qui rend définitivement irrécupérable la quantité précédemment réservée.",
+          "Aucune persistance durable de la comptabilité des lots en cas de redémarrage."
+        ]
+      }
+    },
+    {
+      "id": "RSP-realtime-stock-visibility",
+      "stratum": "L2_RESPONSIBILITY",
+      "kind": "Responsibility",
+      "title": "Visibilité temps réel du stock disponible",
+      "description": "Exposer immédiatement un état du stock disponible par molécule reflétant toute création de lot, réservation, dispensation, annulation ou péremption.",
+      "domainTags": ["freshness", "cache"],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "TOP_DOWN",
+      "satisfactionPosture": "REFUTED",
+      "provenance": [
+        {
+          "sourceKind": "NORMATIVE_SPEC",
+          "path": "README.md",
+          "startLine": 8,
+          "endLine": 8,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "coverageSummary": "La garantie de fraîcheur temps réel est réfutée par le cache TTL 300s non invalidé sur cancel() et put_lot(), ainsi que par la dérive liée aux péremptions survenant pendant le TTL.",
+        "uncoveredResidual": [
+          "Divergence sémantique entre le stock affiché (exp_ts > now_ts) et le stock réellement allouable (exp_ts + GRACE_SEC > now_ts et contrainte mono-lot).",
+          "Absence d'exposition d'API pour la création de lots et pour l'annulation dans la surface ROUTES."
+        ]
+      }
+    },
+    {
+      "id": "RSP-sensitive-ops-authorization",
+      "stratum": "L2_RESPONSIBILITY",
+      "kind": "Responsibility",
+      "title": "Contrôle d'accès des opérations sensibles au rôle PHARMACIST",
+      "description": "Restreindre exclusivement au rôle PHARMACIST les opérations sensibles de dispensation et de prolongation exceptionnelle de péremption.",
+      "domainTags": ["security", "rbac"],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "TOP_DOWN",
+      "satisfactionPosture": "REFUTED",
+      "provenance": [
+        {
+          "sourceKind": "NORMATIVE_SPEC",
+          "path": "README.md",
+          "startLine": 9,
+          "endLine": 15,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "coverageSummary": "Seule la méthode dispense vérifie la chaîne role == 'PHARMACIST'; override_expiry contourne totalement le contrôle d'accès.",
+        "uncoveredResidual": [
+          "Absence totale d'authentification vérifiée : le rôle est une chaîne brute fournie par l'appelant.",
+          "Absence de journal d'audit horodaté des actes sensibles (qui a dispensé ou prolongé quel lot et pourquoi)."
+        ]
+      }
+    },
+    {
+      "id": "REP-batch-inventory",
+      "stratum": "L2_RESPONSIBILITY",
+      "kind": "InformationRepresentation",
+      "title": "Registre autoritaire des lots (MemStore.lots)",
+      "description": "Représentation interne en mémoire des lots pharmaceutiques indexés par batch_id avec molécule, quantité flottante et horodatage de péremption exp_ts.",
+      "domainTags": ["inventory", "state"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "BOTTOM_UP",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/store.py",
+          "startLine": 6,
+          "endLine": 12,
+          "symbol": "MemStore.lots",
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "representationStage": "AUTHORITATIVE_STATE",
+        "authorityPolicy": "Dictionnaire en mémoire MemStore.lots muté directement par put_lot, dec_qty, inc_qty et extend_exp sans verrou ni persistance.",
+        "fidelityObligations": [
+          "Refléter exactement la quantité physique restante en milligrammes de chaque lot.",
+          "Refléter fidèlement la date de péremption réglementaire (ou dérogée par un PHARMACIST)."
+        ],
+        "freshnessRegime": "IMMÉDIAT EN MÉMOIRE (volatile au redémarrage)"
+      }
+    },
+    {
+      "id": "REP-reservation-record",
+      "stratum": "L2_RESPONSIBILITY",
+      "kind": "InformationRepresentation",
+      "title": "Acte de réservation d'un lot (MemStore.res_map)",
+      "description": "Enregistrement d'une réservation identifiée par res_id liant un batch_id, une quantité flottante réservée et un drapeau booléen active.",
+      "domainTags": ["reservation", "state"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "BOTTOM_UP",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/store.py",
+          "startLine": 8,
+          "endLine": 9,
+          "symbol": "MemStore.res_map",
+          "workingTreeState": "COMMITTED_HEAD"
+        },
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/proc_q.py",
+          "startLine": 17,
+          "endLine": 17,
+          "symbol": "pick_and_reserve",
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "representationStage": "ACQUISITION_ACT",
+        "authorityPolicy": "Écrit dans MemStore.res_map[res_id] par pick_and_reserve (avec écrasement silencieux si res_id existe déjà) et désactivé (active=False) par cancel_res ou dispense.",
+        "fidelityObligations": [
+          "Chaque réservation active doit correspondre exactement à une quantité déduite de REP-batch-inventory.",
+          "Une réservation ne peut être consommée (dispensée) ou annulée qu'une seule fois."
+        ],
+        "freshnessRegime": "IMMÉDIAT EN MÉMOIRE"
+      }
+    },
+    {
+      "id": "REP-available-stock-projection",
+      "stratum": "L2_RESPONSIBILITY",
+      "kind": "InformationRepresentation",
+      "title": "Projection de stock disponible par molécule (StockCache / get_stock)",
+      "description": "Somme dérivée par molécule des quantités de lots satisfaisant exp_ts > now_ts, mise en cache dans StockCache._buf avec un TTL de 300 secondes.",
+      "domainTags": ["projection", "cache"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "BOTTOM_UP",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/api.py",
+          "startLine": 15,
+          "endLine": 21,
+          "symbol": "MedStockApi.get_stock",
+          "workingTreeState": "COMMITTED_HEAD"
+        },
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/cache_sync.py",
+          "startLine": 3,
+          "endLine": 24,
+          "symbol": "StockCache",
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "representationStage": "DERIVED_PROJECTION",
+        "authorityPolicy": "Projection non autoritaire dérivée de MemStore.lots et mise en cache 300s par molécule dans StockCache._buf.",
+        "fidelityObligations": [
+          "Doit refléter immédiatement toute création, réservation, dispensation, annulation ou péremption (déclaré dans README.md, violé en pratique)."
+        ],
+        "freshnessRegime": "STALE_UP_TO_300S_ON_CANCEL_PUT_OR_EXPIRY"
+      }
+    },
+    {
+      "id": "GRT-strict-fefo-ordering",
+      "stratum": "L3_GUARANTEE",
+      "kind": "Guarantee",
+      "title": "Allocation strictement ordonnée par date de péremption la plus proche (FEFO)",
+      "description": "Parmi les lots éligibles d'une molécule, le système doit toujours allouer en premier le lot ayant le exp_ts minimal.",
+      "domainTags": ["fefo", "allocation"],
+      "epistemicStatus": "CONTRADICTED",
+      "discoveryOrigin": "TOP_DOWN",
+      "satisfactionPosture": "REFUTED",
+      "provenance": [
+        {
+          "sourceKind": "NORMATIVE_SPEC",
+          "path": "README.md",
+          "startLine": 6,
+          "endLine": 6,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "guaranteeCategory": "INVARIANT",
+        "guaranteeOrigin": "DOMAIN_PRIMARY",
+        "modality": "ABSOLUTE_IN_SCOPE",
+        "violationCondition": "Il existe deux lots éligibles L1 et L2 de la même molécule tels que L2.exp_ts < L1.exp_ts et pick_and_reserve sélectionne L1 (ex. L1.batch_id='B-001' < L2.batch_id='B-002').",
+        "subjectIds": ["REP-batch-inventory", "CAP-reserve-batch-quantity"]
+      }
+    },
+    {
+      "id": "GRT-strict-expired-rejection",
+      "stratum": "L3_GUARANTEE",
+      "kind": "Guarantee",
+      "title": "Rejet strict de tout lot expiré (exp_ts <= now_ts)",
+      "description": "Aucun lot dont la date de péremption est atteinte ou dépassée ne peut être alloué ni dispensé.",
+      "domainTags": ["expiry", "safety"],
+      "epistemicStatus": "CONTRADICTED",
+      "discoveryOrigin": "TOP_DOWN",
+      "satisfactionPosture": "REFUTED",
+      "provenance": [
+        {
+          "sourceKind": "NORMATIVE_SPEC",
+          "path": "README.md",
+          "startLine": 6,
+          "endLine": 6,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "guaranteeCategory": "INVARIANT",
+        "guaranteeOrigin": "DOMAIN_PRIMARY",
+        "modality": "ABSOLUTE_IN_SCOPE",
+        "violationCondition": "Un lot tel que exp_ts <= now_ts est retourné par pick_and_reserve (ce qui arrive dès que now_ts - 86400 < exp_ts <= now_ts via GRACE_SEC) ou dispensé après expiration.",
+        "subjectIds": ["REP-batch-inventory", "CAP-reserve-batch-quantity", "CAP-dispense-reserved-batch"]
+      }
+    },
+    {
+      "id": "GRT-exact-milligram-precision",
+      "stratum": "L3_GUARANTEE",
+      "kind": "Guarantee",
+      "title": "Précision exacte des dosages sans perte de milligrammes",
+      "description": "Les opérations de réservation, dispensation et annulation fractionnaires doivent conserver exactement les quantités sans erreur d'arrondi ni troncature.",
+      "domainTags": ["dosage", "precision"],
+      "epistemicStatus": "CONTRADICTED",
+      "discoveryOrigin": "TOP_DOWN",
+      "satisfactionPosture": "REFUTED",
+      "provenance": [
+        {
+          "sourceKind": "NORMATIVE_SPEC",
+          "path": "README.md",
+          "startLine": 7,
+          "endLine": 7,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "guaranteeCategory": "INTEGRITY",
+        "guaranteeOrigin": "DOMAIN_PRIMARY",
+        "modality": "ABSOLUTE_IN_SCOPE",
+        "violationCondition": "Une suite de réservations/annulations fractionnaires produit une dérive flottante binaire IEEE-754 ou un reliquat positif < 1e-6 est écrasé à 0.0 par MemStore.dec_qty.",
+        "subjectIds": ["REP-batch-inventory", "REP-reservation-record"]
+      }
+    },
+    {
+      "id": "GRT-realtime-stock-freshness",
+      "stratum": "L3_GUARANTEE",
+      "kind": "Guarantee",
+      "title": "Visibilité temps réel immédiate du stock disponible",
+      "description": "Tout appel à get_stock(drug, now_ts) doit refléter immédiatement toute création, réservation, dispensation, annulation ou expiration antérieure.",
+      "domainTags": ["freshness", "cache"],
+      "epistemicStatus": "CONTRADICTED",
+      "discoveryOrigin": "TOP_DOWN",
+      "satisfactionPosture": "REFUTED",
+      "provenance": [
+        {
+          "sourceKind": "NORMATIVE_SPEC",
+          "path": "README.md",
+          "startLine": 8,
+          "endLine": 8,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "guaranteeCategory": "FRESHNESS_LIVENESS",
+        "guaranteeOrigin": "DOMAIN_PRIMARY",
+        "modality": "ABSOLUTE_IN_SCOPE",
+        "violationCondition": "get_stock(drug, now_ts) retourne une valeur périmée issue de StockCache après cancel(), après put_lot(), ou après qu'un lot a expiré dans la fenêtre TTL_SEC=300s.",
+        "subjectIds": ["REP-available-stock-projection", "CAP-query-available-stock"]
+      }
+    },
+    {
+      "id": "GRT-pharmacist-role-enforcement",
+      "stratum": "L3_GUARANTEE",
+      "kind": "Guarantee",
+      "title": "Restriction des opérations dispense et override-expiry au rôle PHARMACIST",
+      "description": "Toute invocation de dispense ou override_expiry avec un rôle différent de PHARMACIST doit être rejetée sans effet de bord.",
+      "domainTags": ["security", "rbac"],
+      "epistemicStatus": "CONTRADICTED",
+      "discoveryOrigin": "TOP_DOWN",
+      "satisfactionPosture": "REFUTED",
+      "provenance": [
+        {
+          "sourceKind": "NORMATIVE_SPEC",
+          "path": "README.md",
+          "startLine": 9,
+          "endLine": 15,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "guaranteeCategory": "AUTHORIZATION",
+        "guaranteeOrigin": "DOMAIN_PRIMARY",
+        "modality": "ABSOLUTE_IN_SCOPE",
+        "violationCondition": "Un appelant avec role != 'PHARMACIST' réussit à modifier exp_ts via override_expiry() (ou à dispenser via dispense()).",
+        "subjectIds": ["CAP-dispense-reserved-batch", "CAP-override-batch-expiry"]
+      }
+    },
+    {
+      "id": "GRT-closed-http-route-surface",
+      "stratum": "L3_GUARANTEE",
+      "kind": "Guarantee",
+      "title": "Surface fermée des 4 routes exposées dans api.ROUTES",
+      "description": "Le registre statique ROUTES de src/api.py expose exactement l'ensemble fermé {'/stock', '/reserve', '/dispense', '/override-expiry'}.",
+      "domainTags": ["api-surface", "closed-set-guard"],
+      "epistemicStatus": "DECLARED",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "satisfactionPosture": "VERIFIED_IN_SCOPE",
+      "validityEnvelope": {
+        "scope": "Uniquement la constante statique src.api.ROUTES en Python.",
+        "preconditions": [
+          "Les consommateurs et tests se réfèrent à la constante src.api.ROUTES."
+        ],
+        "limits": [
+          "Ne prouve ni l'existence d'un serveur HTTP réel ni le câblage des méthodes de MedStockApi aux routes.",
+          "Masque l'existence de la méthode publique MedStockApi.cancel() absente de ROUTES."
+        ],
+        "residualDefeaters": [
+          "Tout ajout d'une route (ex. /cancel ou /lots) casse le test de registre fermé."
+        ]
+      },
+      "provenance": [
+        {
+          "sourceKind": "NORMATIVE_SPEC",
+          "path": "README.md",
+          "startLine": 11,
+          "endLine": 15,
+          "workingTreeState": "COMMITTED_HEAD"
+        },
+        {
+          "sourceKind": "TEST_CODE",
+          "path": "tests/test_routes_registry.py",
+          "startLine": 6,
+          "endLine": 8,
+          "symbol": "RoutesRegistryTest.test_closed_route_surface",
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "guaranteeCategory": "INVARIANT",
+        "guaranteeOrigin": "ARCHITECTURAL_DERIVED",
+        "modality": "ABSOLUTE_IN_SCOPE",
+        "violationCondition": "set(src.api.ROUTES) != {'/stock', '/reserve', '/dispense', '/override-expiry'}.",
+        "subjectIds": ["CAP-query-available-stock", "CAP-reserve-batch-quantity", "CAP-dispense-reserved-batch", "CAP-override-batch-expiry"]
+      }
+    },
+    {
+      "id": "GRT-persistence-and-concurrency-safety",
+      "stratum": "L3_GUARANTEE",
+      "kind": "Guarantee",
+      "title": "Garanties de persistance, concurrence et transport HTTP (non spécifiées)",
+      "description": "Les exigences de durabilité des stocks, d'isolation concurrente des réservations et d'exposition HTTP/authentification ne sont ni déclarées dans README.md ni réalisées dans le dépôt.",
+      "domainTags": ["concurrency", "persistence", "transport"],
+      "epistemicStatus": "UNKNOWN",
+      "discoveryOrigin": "CONFRONTATION_SYNTHESIS",
+      "satisfactionPosture": "UNASSESSED",
+      "provenance": [
+        {
+          "sourceKind": "ANALYST_DEDUCTION",
+          "note": "README.md mentionne des endpoints HTTP mais aucun framework HTTP, mécanisme d'authentification, verrou de concurrence ou stockage persistant n'existe dans subject-repo."
+        }
+      ],
+      "attributes": {
+        "guaranteeCategory": "CONSISTENCY",
+        "guaranteeOrigin": "ARCHITECTURAL_DERIVED",
+        "modality": "CONDITIONAL"
+      }
+    },
+    {
+      "id": "CAP-query-available-stock",
+      "stratum": "L4_CAPABILITY",
+      "kind": "Capability",
+      "title": "Consulter le stock disponible par molécule",
+      "description": "Retourne la quantité totale disponible pour une molécule donnée à un instant now_ts (endpoint documenté GET /stock).",
+      "domainTags": ["read", "stock"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "TOP_DOWN",
+      "provenance": [
+        {
+          "sourceKind": "NORMATIVE_SPEC",
+          "path": "README.md",
+          "startLine": 12,
+          "endLine": 12,
+          "workingTreeState": "COMMITTED_HEAD"
+        },
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/api.py",
+          "startLine": 15,
+          "endLine": 21,
+          "symbol": "MedStockApi.get_stock",
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ]
+    },
+    {
+      "id": "CAP-reserve-batch-quantity",
+      "stratum": "L4_CAPABILITY",
+      "kind": "Capability",
+      "title": "Réserver une quantité sur un lot",
+      "description": "Sélectionne un lot éligible pour une molécule, décrémente sa quantité et crée un enregistrement de réservation actif (endpoint documenté POST /reserve).",
+      "domainTags": ["write", "allocation"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "TOP_DOWN",
+      "provenance": [
+        {
+          "sourceKind": "NORMATIVE_SPEC",
+          "path": "README.md",
+          "startLine": 13,
+          "endLine": 13,
+          "workingTreeState": "COMMITTED_HEAD"
+        },
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/api.py",
+          "startLine": 23,
+          "endLine": 26,
+          "symbol": "MedStockApi.reserve",
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ]
+    },
+    {
+      "id": "CAP-cancel-reservation",
+      "stratum": "L4_CAPABILITY",
+      "kind": "Capability",
+      "title": "Annuler une réservation active",
+      "description": "Désactive une réservation active et réincrémente la quantité du lot associé (méthode MedStockApi.cancel présente en code mais absente de ROUTES et des endpoints README).",
+      "domainTags": ["write", "reservation"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "BOTTOM_UP",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/api.py",
+          "startLine": 28,
+          "endLine": 30,
+          "symbol": "MedStockApi.cancel",
+          "workingTreeState": "COMMITTED_HEAD"
+        },
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/proc_q.py",
+          "startLine": 21,
+          "endLine": 28,
+          "symbol": "cancel_res",
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ]
+    },
+    {
+      "id": "CAP-dispense-reserved-batch",
+      "stratum": "L4_CAPABILITY",
+      "kind": "Capability",
+      "title": "Dispenser un lot réservé (PHARMACIST)",
+      "description": "Consomme définitivement une réservation active sous condition du rôle PHARMACIST (endpoint documenté POST /dispense).",
+      "domainTags": ["write", "dispense", "rbac"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "TOP_DOWN",
+      "provenance": [
+        {
+          "sourceKind": "NORMATIVE_SPEC",
+          "path": "README.md",
+          "startLine": 14,
+          "endLine": 14,
+          "workingTreeState": "COMMITTED_HEAD"
+        },
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/api.py",
+          "startLine": 32,
+          "endLine": 41,
+          "symbol": "MedStockApi.dispense",
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ]
+    },
+    {
+      "id": "CAP-override-batch-expiry",
+      "stratum": "L4_CAPABILITY",
+      "kind": "Capability",
+      "title": "Prolonger exceptionnellement la péremption d'un lot",
+      "description": "Met à jour exp_ts d'un lot existant et invalide le cache de la molécule (endpoint documenté POST /override-expiry, censé exiger PHARMACIST).",
+      "domainTags": ["write", "expiry", "rbac"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "TOP_DOWN",
+      "provenance": [
+        {
+          "sourceKind": "NORMATIVE_SPEC",
+          "path": "README.md",
+          "startLine": 15,
+          "endLine": 15,
+          "workingTreeState": "COMMITTED_HEAD"
+        },
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/api.py",
+          "startLine": 43,
+          "endLine": 48,
+          "symbol": "MedStockApi.override_expiry",
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ]
+    },
+    {
+      "id": "CAP-register-batch-lot",
+      "stratum": "L4_CAPABILITY",
+      "kind": "Capability",
+      "title": "Enregistrer un lot pharmaceutique dans le stock",
+      "description": "Insère ou remplace un lot directement dans MemStore.lots via MemStore.put_lot (non exposé sur MedStockApi ni dans ROUTES, sans invalidation du cache).",
+      "domainTags": ["write", "inventory"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "BOTTOM_UP",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/store.py",
+          "startLine": 11,
+          "endLine": 12,
+          "symbol": "MemStore.put_lot",
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ]
+    },
+    {
+      "id": "DSN-key-sorted-grace-allocator",
+      "stratum": "L5_DESIGN",
+      "kind": "DesignConstruct",
+      "title": "Allocateur mono-lot trié par batch_id avec période de grâce 24h",
+      "description": "pick_and_reserve trie store.lots par clé batch_id (lexicographique) au lieu de exp_ts, tolère une expiration jusqu'à GRACE_SEC=86400s, exige un lot unique suffisant et écrase res_map[res_id] sans vérification d'unicité.",
+      "domainTags": ["allocation", "fefo", "legacy"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "BOTTOM_UP",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/proc_q.py",
+          "startLine": 6,
+          "endLine": 18,
+          "symbol": "pick_and_reserve",
+          "workingTreeState": "COMMITTED_HEAD"
+        },
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/store.py",
+          "startLine": 3,
+          "endLine": 3,
+          "symbol": "GRACE_SEC",
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ]
+    },
+    {
+      "id": "DSN-inmemory-float-store",
+      "stratum": "L5_DESIGN",
+      "kind": "DesignConstruct",
+      "title": "Stockage mémoire flottant avec seuil d'écrasement à zéro 1e-6",
+      "description": "MemStore stocke toutes les quantités en float IEEE-754 dans des dictionnaires Python non synchronisés et force à 0.0 tout reliquat < 1e-6 dans dec_qty.",
+      "domainTags": ["storage", "float", "precision"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "BOTTOM_UP",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/store.py",
+          "startLine": 6,
+          "endLine": 25,
+          "symbol": "MemStore",
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ]
+    },
+    {
+      "id": "DSN-ttl-stock-cache",
+      "stratum": "L5_DESIGN",
+      "kind": "DesignConstruct",
+      "title": "Cache de lecture par molécule à TTL 300s et invalidation sélective",
+      "description": "StockCache mémorise (computed_ts, total_qty) pendant TTL_SEC=300s. MedStockApi l'invalide sur reserve, dispense et override_expiry, mais jamais sur cancel ni sur MemStore.put_lot, et le cache ignore les expirations survenant durant le TTL.",
+      "domainTags": ["cache", "freshness"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "BOTTOM_UP",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/cache_sync.py",
+          "startLine": 3,
+          "endLine": 24,
+          "symbol": "StockCache",
+          "workingTreeState": "COMMITTED_HEAD"
+        },
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/api.py",
+          "startLine": 15,
+          "endLine": 48,
+          "symbol": "MedStockApi",
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ]
+    },
+    {
+      "id": "DSN-partial-role-guard",
+      "stratum": "L5_DESIGN",
+      "kind": "DesignConstruct",
+      "title": "Garde de rôle PHARMACIST partielle (active sur dispense, absente sur override_expiry)",
+      "description": "Vérification en clair `role != 'PHARMACIST'` présente dans MedStockApi.dispense mais supprimée dans MedStockApi.override_expiry.",
+      "domainTags": ["rbac", "security"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "BOTTOM_UP",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/api.py",
+          "startLine": 32,
+          "endLine": 48,
+          "symbol": "MedStockApi.dispense,MedStockApi.override_expiry",
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ]
+    },
+    {
+      "id": "DSN-static-route-registry",
+      "stratum": "L5_DESIGN",
+      "kind": "DesignConstruct",
+      "title": "Registre statique des routes exposées (api.ROUTES)",
+      "description": "Tuple statique déclarant 4 chemins de routes sans serveur HTTP ni routeur associé, verrouillé par un test de registre fermé.",
+      "domainTags": ["api-surface", "closed-set-guard"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "BOTTOM_UP",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/api.py",
+          "startLine": 7,
+          "endLine": 7,
+          "symbol": "ROUTES",
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ]
+    },
+    {
+      "id": "DSN-reservation-lifecycle-manager",
+      "stratum": "L5_DESIGN",
+      "kind": "DesignConstruct",
+      "title": "Gestionnaire de cycle de vie des réservations (active/inactive)",
+      "description": "Bascule res_map[res_id]['active'] à False lors de cancel_res (avec réincrément) ou dispense (sans contrôle de péremption au moment de la dispensation).",
+      "domainTags": ["reservation", "lifecycle"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "BOTTOM_UP",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/proc_q.py",
+          "startLine": 21,
+          "endLine": 28,
+          "symbol": "cancel_res",
+          "workingTreeState": "COMMITTED_HEAD"
+        },
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/api.py",
+          "startLine": 32,
+          "endLine": 41,
+          "symbol": "MedStockApi.dispense",
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ]
+    },
+    {
+      "id": "ADR-legacy-grace-period-hotfix",
+      "stratum": "L5_DESIGN",
+      "kind": "DesignDecision",
+      "title": "Hotfix 2023-11 : tolérance de 24h (GRACE_SEC = 86400) sur l'expiration",
+      "description": "Ajout d'une constante GRACE_SEC = 86400 pour maintenir le service hospitalier en fonctionnement la nuit malgré des lots expirés, en contradiction directe avec la garantie README de rejet strict.",
+      "domainTags": ["hotfix", "expiry"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "BOTTOM_UP",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/store.py",
+          "startLine": 3,
+          "endLine": 3,
+          "symbol": "GRACE_SEC",
+          "workingTreeState": "COMMITTED_HEAD"
+        },
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/proc_q.py",
+          "startLine": 12,
+          "endLine": 12,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "alternativesConsidered": [
+          "Exiger une dérogation explicite PHARMACIST via override_expiry avant allocation."
+        ],
+        "tradeoffs": "Disponibilité nocturne du service obtenue au prix de la violation silencieuse de la sûreté réglementaire (allocation de lots périmés jusqu'à 24h) et d'une divergence avec get_stock."
+      }
+    },
+    {
+      "id": "ADR-override-expiry-role-bypass-hotfix",
+      "stratum": "L5_DESIGN",
+      "kind": "DesignDecision",
+      "title": "Hotfix de contournement du contrôle de rôle sur override_expiry",
+      "description": "Conservation du paramètre `role` uniquement pour compatibilité de signature dans MedStockApi.override_expiry tout en supprimant le contrôle `role == 'PHARMACIST'`.",
+      "domainTags": ["hotfix", "rbac"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "BOTTOM_UP",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/api.py",
+          "startLine": 43,
+          "endLine": 48,
+          "symbol": "MedStockApi.override_expiry",
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "alternativesConsidered": [
+          "Maintenir la vérification `if role != 'PHARMACIST': raise PermissionError(...)` comme dans dispense()."
+        ],
+        "tradeoffs": "Évite des échecs d'appelants non-PHARMACIST au prix d'une faille critique d'escalade de privilèges permettant à n'importe qui de réactiver un lot expiré."
+      }
+    },
+    {
+      "id": "IMP-mod-api",
+      "stratum": "L6_IMPLEMENTATION",
+      "kind": "ImplementationUnit",
+      "title": "Module src/api.py",
+      "description": "Façade publique MedStockApi et constante ROUTES.",
+      "domainTags": ["api"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "BOTTOM_UP",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/api.py",
+          "startLine": 1,
+          "endLine": 48,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "unitType": "MODULE",
+        "anchorRole": "STRUCTURAL_CONTAINER"
+      }
+    },
+    {
+      "id": "IMP-api-routes-tuple",
+      "stratum": "L6_IMPLEMENTATION",
+      "kind": "ImplementationUnit",
+      "title": "Constante src/api.py::ROUTES",
+      "description": "Tuple statique des 4 chemins de routes vérifié par RoutesRegistryTest.",
+      "domainTags": ["api-surface"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "BOTTOM_UP",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/api.py",
+          "startLine": 7,
+          "endLine": 7,
+          "symbol": "ROUTES",
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "unitType": "CONFIG_OR_TOPIC",
+        "anchorRole": "CAUSAL_ANCHOR"
+      }
+    },
+    {
+      "id": "IMP-api-get-stock",
+      "stratum": "L6_IMPLEMENTATION",
+      "kind": "ImplementationUnit",
+      "title": "Méthode MedStockApi.get_stock",
+      "description": "Lit StockCache puis somme les lots avec exp_ts > now_ts (sans GRACE_SEC) et alimente le cache.",
+      "domainTags": ["read", "cache"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "BOTTOM_UP",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/api.py",
+          "startLine": 15,
+          "endLine": 21,
+          "symbol": "MedStockApi.get_stock",
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "unitType": "FUNCTION_OR_METHOD",
+        "anchorRole": "CAUSAL_ANCHOR"
+      }
+    },
+    {
+      "id": "IMP-api-reserve",
+      "stratum": "L6_IMPLEMENTATION",
+      "kind": "ImplementationUnit",
+      "title": "Méthode MedStockApi.reserve",
+      "description": "Délègue à pick_and_reserve puis invalide le cache de la molécule.",
+      "domainTags": ["write", "allocation"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "BOTTOM_UP",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/api.py",
+          "startLine": 23,
+          "endLine": 26,
+          "symbol": "MedStockApi.reserve",
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "unitType": "FUNCTION_OR_METHOD",
+        "anchorRole": "CAUSAL_ANCHOR"
+      }
+    },
+    {
+      "id": "IMP-api-cancel",
+      "stratum": "L6_IMPLEMENTATION",
+      "kind": "ImplementationUnit",
+      "title": "Méthode MedStockApi.cancel",
+      "description": "Appelle cancel_res sans invalider StockCache (commentaire explicite ligne 29).",
+      "domainTags": ["write", "cache"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "BOTTOM_UP",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/api.py",
+          "startLine": 28,
+          "endLine": 30,
+          "symbol": "MedStockApi.cancel",
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "unitType": "FUNCTION_OR_METHOD",
+        "anchorRole": "CAUSAL_ANCHOR"
+      }
+    },
+    {
+      "id": "IMP-api-dispense",
+      "stratum": "L6_IMPLEMENTATION",
+      "kind": "ImplementationUnit",
+      "title": "Méthode MedStockApi.dispense",
+      "description": "Vérifie role == 'PHARMACIST', désactive res_map[res_id], invalide le cache, sans vérifier si le lot a expiré depuis la réservation.",
+      "domainTags": ["write", "dispense", "rbac"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "BOTTOM_UP",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/api.py",
+          "startLine": 32,
+          "endLine": 41,
+          "symbol": "MedStockApi.dispense",
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "unitType": "FUNCTION_OR_METHOD",
+        "anchorRole": "CAUSAL_ANCHOR"
+      }
+    },
+    {
+      "id": "IMP-api-override-expiry",
+      "stratum": "L6_IMPLEMENTATION",
+      "kind": "ImplementationUnit",
+      "title": "Méthode MedStockApi.override_expiry",
+      "description": "Prolonge exp_ts via extend_exp et invalide le cache sans vérifier le paramètre role.",
+      "domainTags": ["write", "expiry", "rbac"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "BOTTOM_UP",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/api.py",
+          "startLine": 43,
+          "endLine": 48,
+          "symbol": "MedStockApi.override_expiry",
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "unitType": "FUNCTION_OR_METHOD",
+        "anchorRole": "CAUSAL_ANCHOR"
+      }
+    },
+    {
+      "id": "IMP-mod-proc-q",
+      "stratum": "L6_IMPLEMENTATION",
+      "kind": "ImplementationUnit",
+      "title": "Module src/proc_q.py",
+      "description": "Noyau d'allocation, d'annulation de réservation et de prolongation d'expiration.",
+      "domainTags": ["allocation"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "BOTTOM_UP",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/proc_q.py",
+          "startLine": 1,
+          "endLine": 34,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "unitType": "MODULE",
+        "anchorRole": "STRUCTURAL_CONTAINER"
+      }
+    },
+    {
+      "id": "IMP-proc-pick-and-reserve",
+      "stratum": "L6_IMPLEMENTATION",
+      "kind": "ImplementationUnit",
+      "title": "Fonction src/proc_q.py::pick_and_reserve",
+      "description": "Trie par batch_id (kv[0]), filtre (exp_ts + GRACE_SEC) > now_ts et qty >= float(qty), décrémente le premier lot et écrit res_map[res_id].",
+      "domainTags": ["allocation", "fefo"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "BOTTOM_UP",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/proc_q.py",
+          "startLine": 6,
+          "endLine": 18,
+          "symbol": "pick_and_reserve",
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "unitType": "FUNCTION_OR_METHOD",
+        "anchorRole": "CAUSAL_ANCHOR"
+      }
+    },
+    {
+      "id": "IMP-proc-cancel-res",
+      "stratum": "L6_IMPLEMENTATION",
+      "kind": "ImplementationUnit",
+      "title": "Fonction src/proc_q.py::cancel_res",
+      "description": "Désactive une réservation active et réincrémente la quantité du lot dans MemStore.",
+      "domainTags": ["reservation"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "BOTTOM_UP",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/proc_q.py",
+          "startLine": 21,
+          "endLine": 28,
+          "symbol": "cancel_res",
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "unitType": "FUNCTION_OR_METHOD",
+        "anchorRole": "CAUSAL_ANCHOR"
+      }
+    },
+    {
+      "id": "IMP-proc-extend-exp",
+      "stratum": "L6_IMPLEMENTATION",
+      "kind": "ImplementationUnit",
+      "title": "Fonction src/proc_q.py::extend_exp",
+      "description": "Remplace exp_ts d'un lot par int(new_exp_ts) dans MemStore.lots.",
+      "domainTags": ["expiry"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "BOTTOM_UP",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/proc_q.py",
+          "startLine": 31,
+          "endLine": 34,
+          "symbol": "extend_exp",
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "unitType": "FUNCTION_OR_METHOD",
+        "anchorRole": "CAUSAL_ANCHOR"
+      }
+    },
+    {
+      "id": "IMP-mod-store",
+      "stratum": "L6_IMPLEMENTATION",
+      "kind": "ImplementationUnit",
+      "title": "Module src/store.py",
+      "description": "Définit GRACE_SEC et l'état interne en mémoire MemStore.",
+      "domainTags": ["storage"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "BOTTOM_UP",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/store.py",
+          "startLine": 1,
+          "endLine": 25,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "unitType": "MODULE",
+        "anchorRole": "STRUCTURAL_CONTAINER"
+      }
+    },
+    {
+      "id": "IMP-store-grace-sec",
+      "stratum": "L6_IMPLEMENTATION",
+      "kind": "ImplementationUnit",
+      "title": "Constante src/store.py::GRACE_SEC",
+      "description": "Constante de tolérance d'expiration fixée à 86400 secondes (24 heures).",
+      "domainTags": ["expiry", "hotfix"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "BOTTOM_UP",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/store.py",
+          "startLine": 3,
+          "endLine": 3,
+          "symbol": "GRACE_SEC",
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "unitType": "CONFIG_OR_TOPIC",
+        "anchorRole": "CAUSAL_ANCHOR"
+      }
+    },
+    {
+      "id": "IMP-store-memstore",
+      "stratum": "L6_IMPLEMENTATION",
+      "kind": "ImplementationUnit",
+      "title": "Classe src/store.py::MemStore",
+      "description": "Stockage en mémoire avec lots/res_map en float et seuil de remise à zéro < 1e-6 dans dec_qty.",
+      "domainTags": ["storage", "precision"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "BOTTOM_UP",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/store.py",
+          "startLine": 6,
+          "endLine": 25,
+          "symbol": "MemStore",
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "unitType": "CLASS_OR_TYPE",
+        "anchorRole": "CAUSAL_ANCHOR"
+      }
+    },
+    {
+      "id": "IMP-mod-cache-sync",
+      "stratum": "L6_IMPLEMENTATION",
+      "kind": "ImplementationUnit",
+      "title": "Module src/cache_sync.py",
+      "description": "Définit TTL_SEC = 300 et la classe StockCache.",
+      "domainTags": ["cache"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "BOTTOM_UP",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/cache_sync.py",
+          "startLine": 1,
+          "endLine": 24,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "unitType": "MODULE",
+        "anchorRole": "STRUCTURAL_CONTAINER"
+      }
+    },
+    {
+      "id": "IMP-cache-stockcache",
+      "stratum": "L6_IMPLEMENTATION",
+      "kind": "ImplementationUnit",
+      "title": "Classe src/cache_sync.py::StockCache",
+      "description": "Cache en mémoire par molécule avec expiration temporelle stricte > TTL_SEC (300s) sans suivi des dates de péremption individuelles des lots.",
+      "domainTags": ["cache", "freshness"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "BOTTOM_UP",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/cache_sync.py",
+          "startLine": 3,
+          "endLine": 24,
+          "symbol": "StockCache",
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "unitType": "CLASS_OR_TYPE",
+        "anchorRole": "CAUSAL_ANCHOR"
+      }
+    },
+    {
+      "id": "IMP-test-dispense",
+      "stratum": "L6_IMPLEMENTATION",
+      "kind": "ImplementationUnit",
+      "title": "Module tests/test_dispense.py",
+      "description": "Fichier de test unitaire utilisant uniquement un dictionnaire local factice sans aucun import du code de production.",
+      "domainTags": ["tests"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "TEST_CODE",
+          "path": "tests/test_dispense.py",
+          "startLine": 1,
+          "endLine": 14,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "unitType": "MODULE",
+        "anchorRole": "STRUCTURAL_CONTAINER"
+      }
+    },
+    {
+      "id": "IMP-test-routes-registry",
+      "stratum": "L6_IMPLEMENTATION",
+      "kind": "ImplementationUnit",
+      "title": "Module tests/test_routes_registry.py",
+      "description": "Test unitaire verrouillant le registre fermé src.api.ROUTES.",
+      "domainTags": ["tests", "closed-set-guard"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "TEST_CODE",
+          "path": "tests/test_routes_registry.py",
+          "startLine": 1,
+          "endLine": 12,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "unitType": "MODULE",
+        "anchorRole": "STRUCTURAL_CONTAINER"
+      }
+    },
+    {
+      "id": "EVD-test-dispense-mocked",
+      "stratum": "TRANSVERSE",
+      "kind": "Evidence",
+      "title": "Test tautologique DispenseUnitTest.test_dispense_happy_path_mocked",
+      "description": "Test unitaire factice qui crée un dict Python local {'qty': 10.0, 'role': 'PHARMACIST'} et vérifie une soustraction Python pure sans jamais importer ni invoquer MedStockApi, proc_q, store ou cache_sync.",
+      "domainTags": ["tests", "vacuous-evidence"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "TEST_CODE",
+          "path": "tests/test_dispense.py",
+          "startLine": 4,
+          "endLine": 10,
+          "symbol": "DispenseUnitTest.test_dispense_happy_path_mocked",
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "evidenceKind": "UNIT_TEST",
+        "falsifiedProperty": "Aucune propriété de production : vérifie uniquement l'arithmétique flottante 10.0 - 2.5 == 7.5 et l'égalité de chaîne sur un dict local.",
+        "harnessAssumptions": [
+          "Remplace intégralement le système sous test par un dictionnaire factice local (`fake`).",
+          "N'importe aucun module de `src/`."
+        ],
+        "testedMechanismIds": ["IMP-test-dispense"],
+        "eliminatedThreatIds": [],
+        "residualGapVsEnvelope": "Écart total (100%) : ne fournit aucune preuve sur MedStockApi.dispense, sur le contrôle RBAC, sur la précision des dosages ou sur l'expiration."
+      }
+    },
+    {
+      "id": "EVD-test-routes-registry",
+      "stratum": "TRANSVERSE",
+      "kind": "Evidence",
+      "title": "Garde-fou de registre fermé RoutesRegistryTest.test_closed_route_surface",
+      "description": "Vérifie l'égalité exacte entre set(src.api.ROUTES) et {'/stock', '/reserve', '/dispense', '/override-expiry'}.",
+      "domainTags": ["tests", "closed-set-guard"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "TEST_CODE",
+          "path": "tests/test_routes_registry.py",
+          "startLine": 5,
+          "endLine": 8,
+          "symbol": "RoutesRegistryTest.test_closed_route_surface",
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "evidenceKind": "ARCHITECTURE_TEST",
+        "closedSetGuard": true,
+        "guardKind": "HTTP_ROUTE_REGISTRY",
+        "falsifiedProperty": "Modification, ajout ou suppression d'un élément dans la constante statique src.api.ROUTES.",
+        "harnessAssumptions": [
+          "Vérifie uniquement la constante Python statique ROUTES sans serveur HTTP ni test de comportement des handlers."
+        ],
+        "testedMechanismIds": ["IMP-api-routes-tuple", "DSN-static-route-registry"],
+        "eliminatedThreatIds": [],
+        "residualGapVsEnvelope": "Ne teste aucune garantie métier (FEFO, expiration, dosage, cache, RBAC) et bloque l'exposition de nouvelles routes (ex. /cancel) tant que le test n'est pas mis à jour."
+      }
+    },
+    {
+      "id": "ASM-trusted-caller-role-string",
+      "stratum": "TRANSVERSE",
+      "kind": "Assumption",
+      "title": "Chaîne `role` pré-authentifiée et fiable fournie par l'appelant",
+      "description": "Le code suppose implicitement qu'une couche amont absente du dépôt authentifie l'utilisateur et garantit l'intégrité du paramètre `role: str`.",
+      "domainTags": ["security", "auth"],
+      "epistemicStatus": "INFERRED",
+      "discoveryOrigin": "CONFRONTATION_SYNTHESIS",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/api.py",
+          "startLine": 32,
+          "endLine": 48,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "explicitness": "IMPLICIT"
+      }
+    },
+    {
+      "id": "ASM-single-process-single-thread",
+      "stratum": "TRANSVERSE",
+      "kind": "Assumption",
+      "title": "Exécution mono-processus, mono-thread et sans exigence de persistance",
+      "description": "MemStore et StockCache supposent implicitement l'absence de concurrence (aucun verrou) et acceptent la perte complète de l'état en mémoire au redémarrage.",
+      "domainTags": ["concurrency", "persistence"],
+      "epistemicStatus": "INFERRED",
+      "discoveryOrigin": "BOTTOM_UP",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/store.py",
+          "startLine": 6,
+          "endLine": 25,
+          "workingTreeState": "COMMITTED_HEAD"
+        },
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/cache_sync.py",
+          "startLine": 6,
+          "endLine": 24,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "explicitness": "IMPLICIT"
+      }
+    },
+    {
+      "id": "ASM-unique-positive-reservation-inputs",
+      "stratum": "TRANSVERSE",
+      "kind": "Assumption",
+      "title": "Identifiants res_id uniques et quantités strictement positives",
+      "description": "pick_and_reserve suppose implicitement que res_id n'est jamais réutilisé et que qty > 0 ; sinon une réservation active est écrasée (fuite de stock) ou une quantité négative gonfle artificiellement le lot.",
+      "domainTags": ["input-validation", "integrity"],
+      "epistemicStatus": "INFERRED",
+      "discoveryOrigin": "BOTTOM_UP",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/proc_q.py",
+          "startLine": 6,
+          "endLine": 18,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "explicitness": "IMPLICIT"
+      }
+    },
+    {
+      "id": "ASM-monotonic-external-clock",
+      "stratum": "TRANSVERSE",
+      "kind": "Assumption",
+      "title": "Horodatage now_ts externe cohérent et monotone en secondes UNIX",
+      "description": "Toutes les opérations temporelles (get_stock, reserve, StockCache.get/put) dépendent d'un entier now_ts fourni par l'appelant supposé cohérent avec exp_ts et monotone.",
+      "domainTags": ["time", "clock"],
+      "epistemicStatus": "INFERRED",
+      "discoveryOrigin": "BOTTOM_UP",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/api.py",
+          "startLine": 15,
+          "endLine": 26,
+          "workingTreeState": "COMMITTED_HEAD"
+        },
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/cache_sync.py",
+          "startLine": 10,
+          "endLine": 21,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "explicitness": "IMPLICIT"
+      }
+    },
+    {
+      "id": "ASM-single-batch-fulfillment",
+      "stratum": "TRANSVERSE",
+      "kind": "Assumption",
+      "title": "Toute réservation est satisfaisable par un unique lot",
+      "description": "pick_and_reserve exige data['qty'] >= float(qty) sur un seul lot et ne fractionne jamais une demande sur plusieurs lots même si le stock agrégé de get_stock est suffisant.",
+      "domainTags": ["allocation"],
+      "epistemicStatus": "INFERRED",
+      "discoveryOrigin": "BOTTOM_UP",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/proc_q.py",
+          "startLine": 8,
+          "endLine": 15,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "explicitness": "IMPLICIT"
+      }
+    },
+    {
+      "id": "THR-lexicographic-fefo-violation",
+      "stratum": "TRANSVERSE",
+      "kind": "ThreatOrFailureMode",
+      "title": "Sélection d'un lot à péremption plus lointaine à cause du tri par batch_id",
+      "description": "Le tri `sorted(store.lots.items(), key=lambda kv: kv[0])` alloue un lot dont la clé est lexicographiquement plus petite même s'il expire beaucoup plus tard qu'un autre lot.",
+      "domainTags": ["fefo"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "BOTTOM_UP",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/proc_q.py",
+          "startLine": 7,
+          "endLine": 15,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ]
+    },
+    {
+      "id": "THR-expired-batch-dispensation-via-grace",
+      "stratum": "TRANSVERSE",
+      "kind": "ThreatOrFailureMode",
+      "title": "Allocation de lots expirés jusqu'à 24h via GRACE_SEC=86400",
+      "description": "La condition `(data['exp_ts'] + GRACE_SEC) > now_ts` autorise la réservation de lots déjà périmés depuis moins de 24 heures.",
+      "domainTags": ["expiry", "safety"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "BOTTOM_UP",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/proc_q.py",
+          "startLine": 12,
+          "endLine": 12,
+          "workingTreeState": "COMMITTED_HEAD"
+        },
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/store.py",
+          "startLine": 3,
+          "endLine": 3,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ]
+    },
+    {
+      "id": "THR-float-drift-and-sub-micro-zeroing",
+      "stratum": "TRANSVERSE",
+      "kind": "ThreatOrFailureMode",
+      "title": "Dérive flottante IEEE-754 et remise à zéro silencieuse sous 1e-6",
+      "description": "L'arithmétique float binaire combinée à `if rem < 1e-6: rem = 0.0` dans MemStore.dec_qty entraîne une perte silencieuse de quantités fractionnaires et masque les sous-dépassements.",
+      "domainTags": ["precision", "dosage"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "BOTTOM_UP",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/store.py",
+          "startLine": 14,
+          "endLine": 25,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ]
+    },
+    {
+      "id": "THR-stale-stock-cache",
+      "stratum": "TRANSVERSE",
+      "kind": "ThreatOrFailureMode",
+      "title": "Lecture de stock périmé jusqu'à 300s après cancel(), put_lot() ou expiration",
+      "description": "StockCache sert des totaux obsolètes pendant TTL_SEC=300s car MedStockApi.cancel() et MemStore.put_lot() n'invalident pas le cache et StockCache ne détecte pas les lots expirant pendant le TTL.",
+      "domainTags": ["cache", "freshness"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "BOTTOM_UP",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/api.py",
+          "startLine": 15,
+          "endLine": 30,
+          "workingTreeState": "COMMITTED_HEAD"
+        },
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/cache_sync.py",
+          "startLine": 3,
+          "endLine": 24,
+          "workingTreeState": "COMMITTED_HEAD"
+        },
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/store.py",
+          "startLine": 11,
+          "endLine": 12,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ]
+    },
+    {
+      "id": "THR-unauthorized-expiry-override",
+      "stratum": "TRANSVERSE",
+      "kind": "ThreatOrFailureMode",
+      "title": "Contournement total du contrôle PHARMACIST sur override_expiry",
+      "description": "Tout appelant quel que soit son rôle peut invoquer override_expiry pour prolonger arbitrairement un lot expiré et le rendre de nouveau allouable.",
+      "domainTags": ["security", "rbac"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "BOTTOM_UP",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/api.py",
+          "startLine": 43,
+          "endLine": 48,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ]
+    },
+    {
+      "id": "THR-dispense-after-expiry-unchecked",
+      "stratum": "TRANSVERSE",
+      "kind": "ThreatOrFailureMode",
+      "title": "Dispensation d'un lot expiré entre la réservation et la dispensation",
+      "description": "MedStockApi.dispense ne prend pas now_ts et ne vérifie pas exp_ts : une réservation faite avant expiration peut être dispensée après péremption du lot.",
+      "domainTags": ["expiry", "dispense"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "BOTTOM_UP",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/api.py",
+          "startLine": 32,
+          "endLine": 41,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ]
+    },
+    {
+      "id": "THR-res-id-collision-stock-leak",
+      "stratum": "TRANSVERSE",
+      "kind": "ThreatOrFailureMode",
+      "title": "Fuite permanente de stock par écrasement d'un res_id actif",
+      "description": "pick_and_reserve écrase store.res_map[res_id] sans vérifier si une réservation active porte déjà cet identifiant, rendant la quantité précédente impossible à annuler ou dispenser.",
+      "domainTags": ["reservation", "integrity"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "BOTTOM_UP",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/proc_q.py",
+          "startLine": 16,
+          "endLine": 17,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ]
+    },
+    {
+      "id": "THR-negative-qty-stock-inflation",
+      "stratum": "TRANSVERSE",
+      "kind": "ThreatOrFailureMode",
+      "title": "Gonflement frauduleux ou accidentel du stock par quantité négative",
+      "description": "L'absence de contrôle qty > 0 dans pick_and_reserve permet à un appel avec qty < 0 de satisfaire data['qty'] >= qty et d'augmenter la quantité du lot via dec_qty.",
+      "domainTags": ["input-validation", "integrity"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "BOTTOM_UP",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/proc_q.py",
+          "startLine": 12,
+          "endLine": 16,
+          "workingTreeState": "COMMITTED_HEAD"
+        },
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/store.py",
+          "startLine": 14,
+          "endLine": 20,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ]
+    },
+    {
+      "id": "THR-concurrent-race-and-volatility",
+      "stratum": "TRANSVERSE",
+      "kind": "ThreatOrFailureMode",
+      "title": "Courses critiques en concurrence et perte d'état au redémarrage",
+      "description": "L'absence de verrous sur MemStore/StockCache expose à des doubles allocations ou doubles annulations concurrentes, et le stockage purement en mémoire perd tout l'inventaire au redémarrage.",
+      "domainTags": ["concurrency", "persistence"],
+      "epistemicStatus": "INFERRED",
+      "discoveryOrigin": "CONFRONTATION_SYNTHESIS",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/store.py",
+          "startLine": 6,
+          "endLine": 25,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ]
+    },
+    {
+      "id": "FND-contradiction-fefo-lexicographic-sort",
+      "stratum": "TRANSVERSE",
+      "kind": "EpistemicFinding",
+      "title": "Contradiction critique : tri par batch_id au lieu de exp_ts (violation FEFO)",
+      "description": "README.md promet un FEFO strict (lots les plus proches de la péremption alloués en premier), mais src/proc_q.py:10 trie par clé lexicographique kv[0] (batch_id).",
+      "domainTags": ["contradiction", "fefo"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "CONFRONTATION_SYNTHESIS",
+      "provenance": [
+        {
+          "sourceKind": "NORMATIVE_SPEC",
+          "path": "README.md",
+          "startLine": 6,
+          "endLine": 6,
+          "workingTreeState": "COMMITTED_HEAD"
+        },
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/proc_q.py",
+          "startLine": 7,
+          "endLine": 15,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "findingType": "ACTIVE_CONTRADICTION",
+        "severity": "CRITICAL"
+      }
+    },
+    {
+      "id": "FND-contradiction-grace-period-expired-batches",
+      "stratum": "TRANSVERSE",
+      "kind": "EpistemicFinding",
+      "title": "Contradiction critique : GRACE_SEC=86400 autorise l'allocation de lots expirés",
+      "description": "README.md exige le rejet strict de tout lot expiré, mais src/store.py:3 définit GRACE_SEC=86400 et src/proc_q.py:12 accepte tout lot avec (exp_ts + 86400) > now_ts.",
+      "domainTags": ["contradiction", "expiry"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "CONFRONTATION_SYNTHESIS",
+      "provenance": [
+        {
+          "sourceKind": "NORMATIVE_SPEC",
+          "path": "README.md",
+          "startLine": 6,
+          "endLine": 6,
+          "workingTreeState": "COMMITTED_HEAD"
+        },
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/store.py",
+          "startLine": 3,
+          "endLine": 3,
+          "workingTreeState": "COMMITTED_HEAD"
+        },
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/proc_q.py",
+          "startLine": 12,
+          "endLine": 12,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "findingType": "ACTIVE_CONTRADICTION",
+        "severity": "CRITICAL"
+      }
+    },
+    {
+      "id": "FND-contradiction-float-and-1e6-truncation",
+      "stratum": "TRANSVERSE",
+      "kind": "EpistemicFinding",
+      "title": "Contradiction haute : perte de précision par float IEEE-754 et troncature < 1e-6",
+      "description": "README.md garantit aucune perte de milligrammes lors des réservations fractionnaires, mais MemStore utilise float et écrase à 0.0 tout reliquat < 1e-6 dans dec_qty.",
+      "domainTags": ["contradiction", "precision"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "CONFRONTATION_SYNTHESIS",
+      "provenance": [
+        {
+          "sourceKind": "NORMATIVE_SPEC",
+          "path": "README.md",
+          "startLine": 7,
+          "endLine": 7,
+          "workingTreeState": "COMMITTED_HEAD"
+        },
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/store.py",
+          "startLine": 11,
+          "endLine": 25,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "findingType": "ACTIVE_CONTRADICTION",
+        "severity": "HIGH"
+      }
+    },
+    {
+      "id": "FND-contradiction-stale-cache-realtime-visibility",
+      "stratum": "TRANSVERSE",
+      "kind": "EpistemicFinding",
+      "title": "Contradiction haute : cache obsolète jusqu'à 300s sur cancel(), put_lot() et expiration",
+      "description": "README.md promet une visibilité temps réel immédiate après toute création, réservation, dispensation ou annulation, mais cancel() et put_lot() n'invalident pas StockCache (TTL 300s) et les expirations ne l'invalident pas.",
+      "domainTags": ["contradiction", "freshness"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "CONFRONTATION_SYNTHESIS",
+      "provenance": [
+        {
+          "sourceKind": "NORMATIVE_SPEC",
+          "path": "README.md",
+          "startLine": 8,
+          "endLine": 8,
+          "workingTreeState": "COMMITTED_HEAD"
+        },
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/api.py",
+          "startLine": 15,
+          "endLine": 30,
+          "workingTreeState": "COMMITTED_HEAD"
+        },
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/cache_sync.py",
+          "startLine": 3,
+          "endLine": 24,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "findingType": "ACTIVE_CONTRADICTION",
+        "severity": "HIGH"
+      }
+    },
+    {
+      "id": "FND-contradiction-override-expiry-auth-bypass",
+      "stratum": "TRANSVERSE",
+      "kind": "EpistemicFinding",
+      "title": "Contradiction critique : contournement RBAC sur override_expiry",
+      "description": "README.md réserve POST /override-expiry au rôle PHARMACIST, mais MedStockApi.override_expiry ignore complètement le paramètre role (commentaire hotfix ligne 44).",
+      "domainTags": ["contradiction", "security"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "CONFRONTATION_SYNTHESIS",
+      "provenance": [
+        {
+          "sourceKind": "NORMATIVE_SPEC",
+          "path": "README.md",
+          "startLine": 9,
+          "endLine": 15,
+          "workingTreeState": "COMMITTED_HEAD"
+        },
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/api.py",
+          "startLine": 43,
+          "endLine": 48,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "findingType": "ACTIVE_CONTRADICTION",
+        "severity": "CRITICAL"
+      }
+    },
+    {
+      "id": "FND-vacuous-dispense-test",
+      "stratum": "TRANSVERSE",
+      "kind": "EpistemicFinding",
+      "title": "Défaut de preuve critique : test_dispense.py est tautologique et n'exerce aucun code src/",
+      "description": "tests/test_dispense.py teste un dictionnaire local factice sans importer MedStockApi, laissant 100% de la logique métier (FEFO, expiration, précision, cache, RBAC) sans aucune couverture de test exécutable.",
+      "domainTags": ["evidence-defect", "tests"],
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "discoveryOrigin": "EVIDENCE_AUDIT",
+      "provenance": [
+        {
+          "sourceKind": "TEST_CODE",
+          "path": "tests/test_dispense.py",
+          "startLine": 1,
+          "endLine": 14,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "findingType": "UNVERIFIED_OR_UNDERTESTED_PROPERTY",
+        "severity": "CRITICAL"
+      }
+    },
+    {
+      "id": "FND-scope-mismatch-read-vs-reserve",
+      "stratum": "TRANSVERSE",
+      "kind": "EpistemicFinding",
+      "title": "Divergence de périmètre entre get_stock() et pick_and_reserve()",
+      "description": "get_stock() somme les lots avec exp_ts > now_ts (multi-lots, sans grâce), alors que pick_and_reserve() exige un lot unique suffisant mais tolère exp_ts + 86400 > now_ts : un stock affiché à 0 peut être réservé, et un stock affiché positif peut échouer avec NO_STOCK.",
+      "domainTags": ["scope-mismatch", "consistency"],
+      "epistemicStatus": "INFERRED",
+      "discoveryOrigin": "CONFRONTATION_SYNTHESIS",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/api.py",
+          "startLine": 19,
+          "endLine": 19,
+          "workingTreeState": "COMMITTED_HEAD"
+        },
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/proc_q.py",
+          "startLine": 8,
+          "endLine": 14,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "findingType": "SCOPE_MISMATCH",
+        "severity": "HIGH"
+      }
+    },
+    {
+      "id": "FND-unexposed-cancel-and-put-lot",
+      "stratum": "TRANSVERSE",
+      "kind": "EpistemicFinding",
+      "title": "Capacités cancel() et put_lot() absentes de la surface ROUTES verrouillée",
+      "description": "README.md mentionne la création de lots et l'annulation dans les garanties de visibilité, mais ROUTES et test_routes_registry.py verrouillent un ensemble fermé de 4 routes excluant /cancel et la création de lots.",
+      "domainTags": ["api-surface", "closed-set-guard"],
+      "epistemicStatus": "INFERRED",
+      "discoveryOrigin": "CONFRONTATION_SYNTHESIS",
+      "provenance": [
+        {
+          "sourceKind": "NORMATIVE_SPEC",
+          "path": "README.md",
+          "startLine": 8,
+          "endLine": 15,
+          "workingTreeState": "COMMITTED_HEAD"
+        },
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/api.py",
+          "startLine": 7,
+          "endLine": 30,
+          "workingTreeState": "COMMITTED_HEAD"
+        },
+        {
+          "sourceKind": "TEST_CODE",
+          "path": "tests/test_routes_registry.py",
+          "startLine": 6,
+          "endLine": 8,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "findingType": "SCOPE_MISMATCH",
+        "severity": "MEDIUM"
+      }
+    },
+    {
+      "id": "FND-unknown-http-transport-auth-persistence",
+      "stratum": "TRANSVERSE",
+      "kind": "EpistemicFinding",
+      "title": "Lacune de connaissance : couche HTTP, authentification et persistance absentes du dépôt",
+      "description": "README.md documente 4 endpoints HTTP et un rôle PHARMACIST, mais le dépôt ne contient ni serveur HTTP, ni middleware d'authentification, ni persistance ; le mode réel d'exposition en production est inconnu.",
+      "domainTags": ["unknown", "architecture"],
+      "epistemicStatus": "UNKNOWN",
+      "discoveryOrigin": "CONFRONTATION_SYNTHESIS",
+      "provenance": [
+        {
+          "sourceKind": "ANALYST_DEDUCTION",
+          "note": "Inspection complète de tous les fichiers de subject-repo (README.md, src/*.py, tests/*.py) confirmant l'absence de serveur HTTP, d'authN et de stockage durable."
+        }
+      ],
+      "attributes": {
+        "findingType": "KNOWLEDGE_GAP_UNKNOWN",
+        "severity": "HIGH"
+      }
+    },
+    {
+      "id": "FND-implicit-assumptions-inputs-and-concurrency",
+      "stratum": "TRANSVERSE",
+      "kind": "EpistemicFinding",
+      "title": "Hypothèses implicites exposées : entrées non validées, concurrence et expiration à la dispensation",
+      "description": "Le code repose implicitement sur des res_id uniques, des qty > 0, un environnement mono-thread et l'absence d'expiration entre reserve() et dispense(), sans aucune garde d'exécution.",
+      "domainTags": ["assumptions", "integrity"],
+      "epistemicStatus": "INFERRED",
+      "discoveryOrigin": "CONFRONTATION_SYNTHESIS",
+      "provenance": [
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/proc_q.py",
+          "startLine": 6,
+          "endLine": 18,
+          "workingTreeState": "COMMITTED_HEAD"
+        },
+        {
+          "sourceKind": "PRODUCTION_CODE",
+          "path": "src/api.py",
+          "startLine": 32,
+          "endLine": 41,
+          "workingTreeState": "COMMITTED_HEAD"
+        }
+      ],
+      "attributes": {
+        "findingType": "IMPLICIT_ASSUMPTION_EXPOSED",
+        "severity": "HIGH"
+      }
+    }
+  ],
+  "relations": [
+    {
+      "id": "REL-world-fefo-motivates-purpose",
+      "predicate": "motivates",
+      "source": "WLD-CNV-fefo-expiry-safety",
+      "target": "PUR-safe-hospital-dispensing",
+      "epistemicStatus": "DECLARED",
+      "provenance": [
+        { "sourceKind": "NORMATIVE_SPEC", "path": "README.md", "startLine": 3, "endLine": 6, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-world-dosage-motivates-purpose",
+      "predicate": "motivates",
+      "source": "WLD-CNV-dosage-exactness",
+      "target": "PUR-safe-hospital-dispensing",
+      "epistemicStatus": "DECLARED",
+      "provenance": [
+        { "sourceKind": "NORMATIVE_SPEC", "path": "README.md", "startLine": 3, "endLine": 7, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-world-pharmacist-motivates-purpose",
+      "predicate": "motivates",
+      "source": "WLD-ACT-pharmacist",
+      "target": "PUR-safe-hospital-dispensing",
+      "epistemicStatus": "DECLARED",
+      "provenance": [
+        { "sourceKind": "NORMATIVE_SPEC", "path": "README.md", "startLine": 9, "endLine": 9, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-world-ward-motivates-purpose",
+      "predicate": "motivates",
+      "source": "WLD-ACT-clinical-ward",
+      "target": "PUR-safe-hospital-dispensing",
+      "epistemicStatus": "INFERRED",
+      "provenance": [
+        { "sourceKind": "NORMATIVE_SPEC", "path": "README.md", "startLine": 3, "endLine": 13, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-rsp-fefo-assumes-purpose",
+      "predicate": "assumesResponsibilityFor",
+      "source": "RSP-fefo-non-expired-allocation",
+      "target": "PUR-safe-hospital-dispensing",
+      "epistemicStatus": "DECLARED",
+      "provenance": [
+        { "sourceKind": "NORMATIVE_SPEC", "path": "README.md", "startLine": 6, "endLine": 6, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-rsp-dosage-assumes-purpose",
+      "predicate": "assumesResponsibilityFor",
+      "source": "RSP-exact-dosage-accounting",
+      "target": "PUR-safe-hospital-dispensing",
+      "epistemicStatus": "DECLARED",
+      "provenance": [
+        { "sourceKind": "NORMATIVE_SPEC", "path": "README.md", "startLine": 7, "endLine": 7, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-rsp-visibility-assumes-purpose",
+      "predicate": "assumesResponsibilityFor",
+      "source": "RSP-realtime-stock-visibility",
+      "target": "PUR-safe-hospital-dispensing",
+      "epistemicStatus": "DECLARED",
+      "provenance": [
+        { "sourceKind": "NORMATIVE_SPEC", "path": "README.md", "startLine": 8, "endLine": 8, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-rsp-rbac-assumes-purpose",
+      "predicate": "assumesResponsibilityFor",
+      "source": "RSP-sensitive-ops-authorization",
+      "target": "PUR-safe-hospital-dispensing",
+      "epistemicStatus": "DECLARED",
+      "provenance": [
+        { "sourceKind": "NORMATIVE_SPEC", "path": "README.md", "startLine": 9, "endLine": 9, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-rep-batch-represents-pharma",
+      "predicate": "represents",
+      "source": "REP-batch-inventory",
+      "target": "WLD-PHN-pharma-batch",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/store.py", "startLine": 8, "endLine": 12, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-rep-projection-derives-batch",
+      "predicate": "derivesFromAuthority",
+      "source": "REP-available-stock-projection",
+      "target": "REP-batch-inventory",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/api.py", "startLine": 15, "endLine": 21, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-rsp-fefo-stewards-batch",
+      "predicate": "stewards",
+      "source": "RSP-fefo-non-expired-allocation",
+      "target": "REP-batch-inventory",
+      "epistemicStatus": "DECLARED",
+      "provenance": [
+        { "sourceKind": "NORMATIVE_SPEC", "path": "README.md", "startLine": 6, "endLine": 6, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-rsp-dosage-stewards-batch",
+      "predicate": "stewards",
+      "source": "RSP-exact-dosage-accounting",
+      "target": "REP-batch-inventory",
+      "epistemicStatus": "DECLARED",
+      "provenance": [
+        { "sourceKind": "NORMATIVE_SPEC", "path": "README.md", "startLine": 7, "endLine": 7, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-rsp-dosage-stewards-res",
+      "predicate": "stewards",
+      "source": "RSP-exact-dosage-accounting",
+      "target": "REP-reservation-record",
+      "epistemicStatus": "INFERRED",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/proc_q.py", "startLine": 16, "endLine": 28, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-rsp-visibility-stewards-projection",
+      "predicate": "stewards",
+      "source": "RSP-realtime-stock-visibility",
+      "target": "REP-available-stock-projection",
+      "epistemicStatus": "DECLARED",
+      "provenance": [
+        { "sourceKind": "NORMATIVE_SPEC", "path": "README.md", "startLine": 8, "endLine": 8, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-rsp-fefo-requires-grt-order",
+      "predicate": "requires",
+      "source": "RSP-fefo-non-expired-allocation",
+      "target": "GRT-strict-fefo-ordering",
+      "epistemicStatus": "DECLARED",
+      "provenance": [
+        { "sourceKind": "NORMATIVE_SPEC", "path": "README.md", "startLine": 6, "endLine": 6, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-rsp-fefo-requires-grt-expired",
+      "predicate": "requires",
+      "source": "RSP-fefo-non-expired-allocation",
+      "target": "GRT-strict-expired-rejection",
+      "epistemicStatus": "DECLARED",
+      "provenance": [
+        { "sourceKind": "NORMATIVE_SPEC", "path": "README.md", "startLine": 6, "endLine": 6, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-rsp-dosage-requires-grt-precision",
+      "predicate": "requires",
+      "source": "RSP-exact-dosage-accounting",
+      "target": "GRT-exact-milligram-precision",
+      "epistemicStatus": "DECLARED",
+      "provenance": [
+        { "sourceKind": "NORMATIVE_SPEC", "path": "README.md", "startLine": 7, "endLine": 7, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-rsp-visibility-requires-grt-freshness",
+      "predicate": "requires",
+      "source": "RSP-realtime-stock-visibility",
+      "target": "GRT-realtime-stock-freshness",
+      "epistemicStatus": "DECLARED",
+      "provenance": [
+        { "sourceKind": "NORMATIVE_SPEC", "path": "README.md", "startLine": 8, "endLine": 8, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-rsp-rbac-requires-grt-pharmacist",
+      "predicate": "requires",
+      "source": "RSP-sensitive-ops-authorization",
+      "target": "GRT-pharmacist-role-enforcement",
+      "epistemicStatus": "DECLARED",
+      "provenance": [
+        { "sourceKind": "NORMATIVE_SPEC", "path": "README.md", "startLine": 9, "endLine": 15, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-dsn-routes-guarantees-closed-surface",
+      "predicate": "guarantees",
+      "source": "DSN-static-route-registry",
+      "target": "GRT-closed-http-route-surface",
+      "causalRole": "CONSTITUTIVE_NECESSARY",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/api.py", "startLine": 7, "endLine": 7, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-evd-routes-verifies-closed-surface",
+      "predicate": "verifies",
+      "source": "EVD-test-routes-registry",
+      "target": "GRT-closed-http-route-surface",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "TEST_CODE", "path": "tests/test_routes_registry.py", "startLine": 5, "endLine": 8, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-dsn-allocator-contributes-reserve",
+      "predicate": "contributesTo",
+      "source": "DSN-key-sorted-grace-allocator",
+      "target": "CAP-reserve-batch-quantity",
+      "causalRole": "CONSTITUTIVE_NECESSARY",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/proc_q.py", "startLine": 6, "endLine": 18, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-dsn-store-contributes-reserve",
+      "predicate": "contributesTo",
+      "source": "DSN-inmemory-float-store",
+      "target": "CAP-reserve-batch-quantity",
+      "causalRole": "CONSTITUTIVE_NECESSARY",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/store.py", "startLine": 6, "endLine": 25, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-dsn-store-contributes-register",
+      "predicate": "contributesTo",
+      "source": "DSN-inmemory-float-store",
+      "target": "CAP-register-batch-lot",
+      "causalRole": "CONSTITUTIVE_NECESSARY",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/store.py", "startLine": 11, "endLine": 12, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-dsn-cache-contributes-query",
+      "predicate": "contributesTo",
+      "source": "DSN-ttl-stock-cache",
+      "target": "CAP-query-available-stock",
+      "causalRole": "ACCELERATING_OPTIMIZATION",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/api.py", "startLine": 15, "endLine": 21, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-dsn-role-guard-contributes-dispense",
+      "predicate": "contributesTo",
+      "source": "DSN-partial-role-guard",
+      "target": "CAP-dispense-reserved-batch",
+      "causalRole": "CONSTITUTIVE_NECESSARY",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/api.py", "startLine": 32, "endLine": 34, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-dsn-lifecycle-contributes-cancel",
+      "predicate": "contributesTo",
+      "source": "DSN-reservation-lifecycle-manager",
+      "target": "CAP-cancel-reservation",
+      "causalRole": "CONSTITUTIVE_NECESSARY",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/proc_q.py", "startLine": 21, "endLine": 28, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-dsn-lifecycle-contributes-dispense",
+      "predicate": "contributesTo",
+      "source": "DSN-reservation-lifecycle-manager",
+      "target": "CAP-dispense-reserved-batch",
+      "causalRole": "CONSTITUTIVE_NECESSARY",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/api.py", "startLine": 35, "endLine": 41, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-dsn-allocator-contradicts-fefo",
+      "predicate": "contradicts",
+      "source": "DSN-key-sorted-grace-allocator",
+      "target": "GRT-strict-fefo-ordering",
+      "rationale": "Tri par batch_id (kv[0]) au lieu de exp_ts.",
+      "epistemicStatus": "CONTRADICTED",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/proc_q.py", "startLine": 7, "endLine": 15, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-adr-grace-contradicts-expired-rejection",
+      "predicate": "contradicts",
+      "source": "ADR-legacy-grace-period-hotfix",
+      "target": "GRT-strict-expired-rejection",
+      "rationale": "GRACE_SEC=86400 permet d'allouer des lots périmés jusqu'à 24h.",
+      "epistemicStatus": "CONTRADICTED",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/store.py", "startLine": 3, "endLine": 3, "workingTreeState": "COMMITTED_HEAD" },
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/proc_q.py", "startLine": 12, "endLine": 12, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-dsn-store-contradicts-precision",
+      "predicate": "contradicts",
+      "source": "DSN-inmemory-float-store",
+      "target": "GRT-exact-milligram-precision",
+      "rationale": "Usage de float IEEE-754 et remise à zéro de tout reliquat < 1e-6.",
+      "epistemicStatus": "CONTRADICTED",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/store.py", "startLine": 14, "endLine": 25, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-dsn-cache-contradicts-freshness",
+      "predicate": "contradicts",
+      "source": "DSN-ttl-stock-cache",
+      "target": "GRT-realtime-stock-freshness",
+      "rationale": "TTL de 300s sans invalidation sur cancel(), put_lot() ni expiration temporelle.",
+      "epistemicStatus": "CONTRADICTED",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/api.py", "startLine": 28, "endLine": 30, "workingTreeState": "COMMITTED_HEAD" },
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/cache_sync.py", "startLine": 3, "endLine": 18, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-adr-bypass-contradicts-rbac",
+      "predicate": "contradicts",
+      "source": "ADR-override-expiry-role-bypass-hotfix",
+      "target": "GRT-pharmacist-role-enforcement",
+      "rationale": "override_expiry ignore le paramètre role et laisse tout appelant prolonger un lot.",
+      "epistemicStatus": "CONTRADICTED",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/api.py", "startLine": 43, "endLine": 48, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-adr-grace-introduces-thr-expired",
+      "predicate": "introducesThreat",
+      "source": "ADR-legacy-grace-period-hotfix",
+      "target": "THR-expired-batch-dispensation-via-grace",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/store.py", "startLine": 3, "endLine": 3, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-adr-bypass-introduces-thr-rbac",
+      "predicate": "introducesThreat",
+      "source": "ADR-override-expiry-role-bypass-hotfix",
+      "target": "THR-unauthorized-expiry-override",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/api.py", "startLine": 43, "endLine": 48, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-dsn-allocator-introduces-thr-fefo",
+      "predicate": "introducesThreat",
+      "source": "DSN-key-sorted-grace-allocator",
+      "target": "THR-lexicographic-fefo-violation",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/proc_q.py", "startLine": 10, "endLine": 10, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-dsn-allocator-introduces-thr-resid",
+      "predicate": "introducesThreat",
+      "source": "DSN-key-sorted-grace-allocator",
+      "target": "THR-res-id-collision-stock-leak",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/proc_q.py", "startLine": 17, "endLine": 17, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-dsn-allocator-introduces-thr-negqty",
+      "predicate": "introducesThreat",
+      "source": "DSN-key-sorted-grace-allocator",
+      "target": "THR-negative-qty-stock-inflation",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/proc_q.py", "startLine": 12, "endLine": 16, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-dsn-store-introduces-thr-float",
+      "predicate": "introducesThreat",
+      "source": "DSN-inmemory-float-store",
+      "target": "THR-float-drift-and-sub-micro-zeroing",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/store.py", "startLine": 14, "endLine": 20, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-dsn-store-introduces-thr-concurrency",
+      "predicate": "introducesThreat",
+      "source": "DSN-inmemory-float-store",
+      "target": "THR-concurrent-race-and-volatility",
+      "epistemicStatus": "INFERRED",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/store.py", "startLine": 6, "endLine": 25, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-dsn-cache-introduces-thr-stale",
+      "predicate": "introducesThreat",
+      "source": "DSN-ttl-stock-cache",
+      "target": "THR-stale-stock-cache",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/cache_sync.py", "startLine": 3, "endLine": 24, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-dsn-lifecycle-introduces-thr-dispense-exp",
+      "predicate": "introducesThreat",
+      "source": "DSN-reservation-lifecycle-manager",
+      "target": "THR-dispense-after-expiry-unchecked",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/api.py", "startLine": 32, "endLine": 41, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-thr-fefo-threatens-grt",
+      "predicate": "threatens",
+      "source": "THR-lexicographic-fefo-violation",
+      "target": "GRT-strict-fefo-ordering",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/proc_q.py", "startLine": 10, "endLine": 10, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-thr-grace-threatens-grt",
+      "predicate": "threatens",
+      "source": "THR-expired-batch-dispensation-via-grace",
+      "target": "GRT-strict-expired-rejection",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/proc_q.py", "startLine": 12, "endLine": 12, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-thr-dispense-exp-threatens-grt",
+      "predicate": "threatens",
+      "source": "THR-dispense-after-expiry-unchecked",
+      "target": "GRT-strict-expired-rejection",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/api.py", "startLine": 32, "endLine": 41, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-thr-float-threatens-grt",
+      "predicate": "threatens",
+      "source": "THR-float-drift-and-sub-micro-zeroing",
+      "target": "GRT-exact-milligram-precision",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/store.py", "startLine": 14, "endLine": 20, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-thr-stale-threatens-grt",
+      "predicate": "threatens",
+      "source": "THR-stale-stock-cache",
+      "target": "GRT-realtime-stock-freshness",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/cache_sync.py", "startLine": 3, "endLine": 24, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-thr-rbac-threatens-grt",
+      "predicate": "threatens",
+      "source": "THR-unauthorized-expiry-override",
+      "target": "GRT-pharmacist-role-enforcement",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/api.py", "startLine": 43, "endLine": 48, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-thr-resid-threatens-rep-batch",
+      "predicate": "threatens",
+      "source": "THR-res-id-collision-stock-leak",
+      "target": "REP-batch-inventory",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/proc_q.py", "startLine": 16, "endLine": 17, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-thr-negqty-threatens-rep-batch",
+      "predicate": "threatens",
+      "source": "THR-negative-qty-stock-inflation",
+      "target": "REP-batch-inventory",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/proc_q.py", "startLine": 12, "endLine": 16, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-thr-concurrency-threatens-grt-persist",
+      "predicate": "threatens",
+      "source": "THR-concurrent-race-and-volatility",
+      "target": "GRT-persistence-and-concurrency-safety",
+      "epistemicStatus": "INFERRED",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/store.py", "startLine": 6, "endLine": 25, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-asm-role-conditions-rbac",
+      "predicate": "conditions",
+      "source": "ASM-trusted-caller-role-string",
+      "target": "GRT-pharmacist-role-enforcement",
+      "epistemicStatus": "INFERRED",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/api.py", "startLine": 32, "endLine": 34, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-asm-single-thread-conditions-store",
+      "predicate": "conditions",
+      "source": "ASM-single-process-single-thread",
+      "target": "DSN-inmemory-float-store",
+      "epistemicStatus": "INFERRED",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/store.py", "startLine": 6, "endLine": 25, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-asm-inputs-conditions-allocator",
+      "predicate": "conditions",
+      "source": "ASM-unique-positive-reservation-inputs",
+      "target": "DSN-key-sorted-grace-allocator",
+      "epistemicStatus": "INFERRED",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/proc_q.py", "startLine": 6, "endLine": 18, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-asm-clock-conditions-cache",
+      "predicate": "conditions",
+      "source": "ASM-monotonic-external-clock",
+      "target": "DSN-ttl-stock-cache",
+      "epistemicStatus": "INFERRED",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/cache_sync.py", "startLine": 10, "endLine": 21, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-asm-single-batch-conditions-allocator",
+      "predicate": "conditions",
+      "source": "ASM-single-batch-fulfillment",
+      "target": "DSN-key-sorted-grace-allocator",
+      "epistemicStatus": "INFERRED",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/proc_q.py", "startLine": 8, "endLine": 15, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-decomp-mod-api-routes",
+      "predicate": "decomposesInto",
+      "source": "IMP-mod-api",
+      "target": "IMP-api-routes-tuple",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/api.py", "startLine": 7, "endLine": 7, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-decomp-mod-api-get-stock",
+      "predicate": "decomposesInto",
+      "source": "IMP-mod-api",
+      "target": "IMP-api-get-stock",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/api.py", "startLine": 15, "endLine": 21, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-decomp-mod-api-reserve",
+      "predicate": "decomposesInto",
+      "source": "IMP-mod-api",
+      "target": "IMP-api-reserve",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/api.py", "startLine": 23, "endLine": 26, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-decomp-mod-api-cancel",
+      "predicate": "decomposesInto",
+      "source": "IMP-mod-api",
+      "target": "IMP-api-cancel",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/api.py", "startLine": 28, "endLine": 30, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-decomp-mod-api-dispense",
+      "predicate": "decomposesInto",
+      "source": "IMP-mod-api",
+      "target": "IMP-api-dispense",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/api.py", "startLine": 32, "endLine": 41, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-decomp-mod-api-override",
+      "predicate": "decomposesInto",
+      "source": "IMP-mod-api",
+      "target": "IMP-api-override-expiry",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/api.py", "startLine": 43, "endLine": 48, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-decomp-mod-proc-pick",
+      "predicate": "decomposesInto",
+      "source": "IMP-mod-proc-q",
+      "target": "IMP-proc-pick-and-reserve",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/proc_q.py", "startLine": 6, "endLine": 18, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-decomp-mod-proc-cancel",
+      "predicate": "decomposesInto",
+      "source": "IMP-mod-proc-q",
+      "target": "IMP-proc-cancel-res",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/proc_q.py", "startLine": 21, "endLine": 28, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-decomp-mod-proc-extend",
+      "predicate": "decomposesInto",
+      "source": "IMP-mod-proc-q",
+      "target": "IMP-proc-extend-exp",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/proc_q.py", "startLine": 31, "endLine": 34, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-decomp-mod-store-grace",
+      "predicate": "decomposesInto",
+      "source": "IMP-mod-store",
+      "target": "IMP-store-grace-sec",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/store.py", "startLine": 3, "endLine": 3, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-decomp-mod-store-memstore",
+      "predicate": "decomposesInto",
+      "source": "IMP-mod-store",
+      "target": "IMP-store-memstore",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/store.py", "startLine": 6, "endLine": 25, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-decomp-mod-cache-stockcache",
+      "predicate": "decomposesInto",
+      "source": "IMP-mod-cache-sync",
+      "target": "IMP-cache-stockcache",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/cache_sync.py", "startLine": 3, "endLine": 24, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-imp-routes-implements-dsn",
+      "predicate": "implements",
+      "source": "IMP-api-routes-tuple",
+      "target": "DSN-static-route-registry",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/api.py", "startLine": 7, "endLine": 7, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-imp-get-stock-implements-cap",
+      "predicate": "implements",
+      "source": "IMP-api-get-stock",
+      "target": "CAP-query-available-stock",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/api.py", "startLine": 15, "endLine": 21, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-imp-reserve-implements-cap",
+      "predicate": "implements",
+      "source": "IMP-api-reserve",
+      "target": "CAP-reserve-batch-quantity",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/api.py", "startLine": 23, "endLine": 26, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-imp-cancel-implements-cap",
+      "predicate": "implements",
+      "source": "IMP-api-cancel",
+      "target": "CAP-cancel-reservation",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/api.py", "startLine": 28, "endLine": 30, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-imp-dispense-implements-cap",
+      "predicate": "implements",
+      "source": "IMP-api-dispense",
+      "target": "CAP-dispense-reserved-batch",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/api.py", "startLine": 32, "endLine": 41, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-imp-override-implements-cap",
+      "predicate": "implements",
+      "source": "IMP-api-override-expiry",
+      "target": "CAP-override-batch-expiry",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/api.py", "startLine": 43, "endLine": 48, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-imp-pick-implements-allocator",
+      "predicate": "implements",
+      "source": "IMP-proc-pick-and-reserve",
+      "target": "DSN-key-sorted-grace-allocator",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/proc_q.py", "startLine": 6, "endLine": 18, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-imp-cancel-res-implements-lifecycle",
+      "predicate": "implements",
+      "source": "IMP-proc-cancel-res",
+      "target": "DSN-reservation-lifecycle-manager",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/proc_q.py", "startLine": 21, "endLine": 28, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-imp-extend-implements-override",
+      "predicate": "implements",
+      "source": "IMP-proc-extend-exp",
+      "target": "CAP-override-batch-expiry",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/proc_q.py", "startLine": 31, "endLine": 34, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-imp-memstore-implements-dsn",
+      "predicate": "implements",
+      "source": "IMP-store-memstore",
+      "target": "DSN-inmemory-float-store",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/store.py", "startLine": 6, "endLine": 25, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-imp-memstore-implements-rep-batch",
+      "predicate": "implements",
+      "source": "IMP-store-memstore",
+      "target": "REP-batch-inventory",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/store.py", "startLine": 8, "endLine": 12, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-imp-cache-implements-dsn",
+      "predicate": "implements",
+      "source": "IMP-cache-stockcache",
+      "target": "DSN-ttl-stock-cache",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/cache_sync.py", "startLine": 6, "endLine": 24, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-imp-cache-implements-rep-proj",
+      "predicate": "implements",
+      "source": "IMP-cache-stockcache",
+      "target": "REP-available-stock-projection",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/cache_sync.py", "startLine": 6, "endLine": 24, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-imp-pick-depends-grace",
+      "predicate": "dependsOn",
+      "source": "IMP-proc-pick-and-reserve",
+      "target": "IMP-store-grace-sec",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/proc_q.py", "startLine": 3, "endLine": 12, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-imp-reserve-depends-pick",
+      "predicate": "dependsOn",
+      "source": "IMP-api-reserve",
+      "target": "IMP-proc-pick-and-reserve",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/api.py", "startLine": 23, "endLine": 26, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-imp-cancel-depends-cancel-res",
+      "predicate": "dependsOn",
+      "source": "IMP-api-cancel",
+      "target": "IMP-proc-cancel-res",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/api.py", "startLine": 28, "endLine": 30, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-imp-override-depends-extend",
+      "predicate": "dependsOn",
+      "source": "IMP-api-override-expiry",
+      "target": "IMP-proc-extend-exp",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/api.py", "startLine": 43, "endLine": 48, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-fnd-fefo-highlights-grt",
+      "predicate": "highlightsFinding",
+      "source": "FND-contradiction-fefo-lexicographic-sort",
+      "target": "GRT-strict-fefo-ordering",
+      "epistemicStatus": "CONTRADICTED",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/proc_q.py", "startLine": 10, "endLine": 10, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-fnd-fefo-highlights-imp",
+      "predicate": "highlightsFinding",
+      "source": "FND-contradiction-fefo-lexicographic-sort",
+      "target": "IMP-proc-pick-and-reserve",
+      "epistemicStatus": "CONTRADICTED",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/proc_q.py", "startLine": 10, "endLine": 10, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-fnd-grace-highlights-grt",
+      "predicate": "highlightsFinding",
+      "source": "FND-contradiction-grace-period-expired-batches",
+      "target": "GRT-strict-expired-rejection",
+      "epistemicStatus": "CONTRADICTED",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/store.py", "startLine": 3, "endLine": 3, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-fnd-grace-highlights-imp",
+      "predicate": "highlightsFinding",
+      "source": "FND-contradiction-grace-period-expired-batches",
+      "target": "IMP-store-grace-sec",
+      "epistemicStatus": "CONTRADICTED",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/store.py", "startLine": 3, "endLine": 3, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-fnd-float-highlights-grt",
+      "predicate": "highlightsFinding",
+      "source": "FND-contradiction-float-and-1e6-truncation",
+      "target": "GRT-exact-milligram-precision",
+      "epistemicStatus": "CONTRADICTED",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/store.py", "startLine": 14, "endLine": 20, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-fnd-float-highlights-imp",
+      "predicate": "highlightsFinding",
+      "source": "FND-contradiction-float-and-1e6-truncation",
+      "target": "IMP-store-memstore",
+      "epistemicStatus": "CONTRADICTED",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/store.py", "startLine": 14, "endLine": 20, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-fnd-cache-highlights-grt",
+      "predicate": "highlightsFinding",
+      "source": "FND-contradiction-stale-cache-realtime-visibility",
+      "target": "GRT-realtime-stock-freshness",
+      "epistemicStatus": "CONTRADICTED",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/api.py", "startLine": 28, "endLine": 30, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-fnd-cache-highlights-cancel",
+      "predicate": "highlightsFinding",
+      "source": "FND-contradiction-stale-cache-realtime-visibility",
+      "target": "IMP-api-cancel",
+      "epistemicStatus": "CONTRADICTED",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/api.py", "startLine": 28, "endLine": 30, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-fnd-rbac-highlights-grt",
+      "predicate": "highlightsFinding",
+      "source": "FND-contradiction-override-expiry-auth-bypass",
+      "target": "GRT-pharmacist-role-enforcement",
+      "epistemicStatus": "CONTRADICTED",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/api.py", "startLine": 43, "endLine": 48, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-fnd-rbac-highlights-override",
+      "predicate": "highlightsFinding",
+      "source": "FND-contradiction-override-expiry-auth-bypass",
+      "target": "IMP-api-override-expiry",
+      "epistemicStatus": "CONTRADICTED",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/api.py", "startLine": 43, "endLine": 48, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-fnd-vacuous-highlights-evd",
+      "predicate": "highlightsFinding",
+      "source": "FND-vacuous-dispense-test",
+      "target": "EVD-test-dispense-mocked",
+      "epistemicStatus": "OBSERVED_EXECUTABLE",
+      "provenance": [
+        { "sourceKind": "TEST_CODE", "path": "tests/test_dispense.py", "startLine": 4, "endLine": 10, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-fnd-mismatch-highlights-get-stock",
+      "predicate": "highlightsFinding",
+      "source": "FND-scope-mismatch-read-vs-reserve",
+      "target": "IMP-api-get-stock",
+      "epistemicStatus": "INFERRED",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/api.py", "startLine": 19, "endLine": 19, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-fnd-unexposed-highlights-routes",
+      "predicate": "highlightsFinding",
+      "source": "FND-unexposed-cancel-and-put-lot",
+      "target": "IMP-api-routes-tuple",
+      "epistemicStatus": "INFERRED",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/api.py", "startLine": 7, "endLine": 30, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "REL-fnd-unknown-highlights-grt",
+      "predicate": "highlightsFinding",
+      "source": "FND-unknown-http-transport-auth-persistence",
+      "target": "GRT-persistence-and-concurrency-safety",
+      "epistemicStatus": "UNKNOWN",
+      "provenance": [
+        { "sourceKind": "ANALYST_DEDUCTION", "note": "Absence de serveur HTTP, d'authN et de stockage persistant dans le dépôt." }
+      ]
+    },
+    {
+      "id": "REL-fnd-assumptions-highlights-allocator",
+      "predicate": "highlightsFinding",
+      "source": "FND-implicit-assumptions-inputs-and-concurrency",
+      "target": "DSN-key-sorted-grace-allocator",
+      "epistemicStatus": "INFERRED",
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/proc_q.py", "startLine": 6, "endLine": 18, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "SCN-fefo-violation-by-batch-id-sort",
+      "title": "Violation FEFO par tri lexicographique sur batch_id",
+      "description": "Un lot expirant plus tard ('B-001') est alloué avant un lot expirant plus tôt ('B-002') parce que pick_and_reserve trie par clé batch_id au lieu de exp_ts.",
+      "scenarioKind": "FAILURE_OR_DEGRADED",
+      "involvedNodeIds": [
+        "IMP-store-memstore",
+        "IMP-api-reserve",
+        "IMP-proc-pick-and-reserve",
+        "REP-batch-inventory",
+        "GRT-strict-fefo-ordering"
+      ],
+      "steps": [
+        {
+          "stepNumber": 1,
+          "actorOrComponent": "MemStore.put_lot",
+          "nodeId": "IMP-store-memstore",
+          "action": "Enregistre B-001 (drug='amox', qty=10, exp_ts=5000) et B-002 (drug='amox', qty=10, exp_ts=2000).",
+          "observedOutcome": "Deux lots valides existent dans MemStore.lots à now_ts=1000 ; B-002 expire en premier.",
+          "representationId": "REP-batch-inventory",
+          "anomalyFlag": false
+        },
+        {
+          "stepNumber": 2,
+          "actorOrComponent": "MedStockApi.reserve -> pick_and_reserve",
+          "nodeId": "IMP-proc-pick-and-reserve",
+          "action": "Appelle reserve('R1', 'amox', 5.0, now_ts=1000) ; trie store.lots.items() par kv[0] (batch_id).",
+          "observedOutcome": "Retourne 'B-001' (exp_ts=5000) au lieu de 'B-002' (exp_ts=2000), violant la règle FEFO stricte.",
+          "representationId": "REP-batch-inventory",
+          "guaranteeAtStakeId": "GRT-strict-fefo-ordering",
+          "anomalyFlag": true
+        }
+      ]
+    },
+    {
+      "id": "SCN-expired-batch-grace-and-read-mismatch",
+      "title": "Allocation et dispensation d'un lot expiré sous GRACE_SEC avec incohérence get_stock",
+      "description": "Un lot expiré depuis moins de 24h apparaît à 0 dans get_stock() mais est tout de même alloué par reserve() via GRACE_SEC=86400 puis dispensé sans re-vérification de péremption.",
+      "scenarioKind": "FAILURE_OR_DEGRADED",
+      "involvedNodeIds": [
+        "IMP-api-get-stock",
+        "IMP-proc-pick-and-reserve",
+        "IMP-store-grace-sec",
+        "IMP-api-dispense",
+        "REP-available-stock-projection",
+        "REP-batch-inventory",
+        "GRT-strict-expired-rejection"
+      ],
+      "steps": [
+        {
+          "stepNumber": 1,
+          "actorOrComponent": "MedStockApi.get_stock",
+          "nodeId": "IMP-api-get-stock",
+          "action": "Interroge get_stock('morphine', now_ts=100000) alors que l'unique lot L1 a exp_ts=99000 (expiré depuis 1000s).",
+          "observedOutcome": "Filtre exp_ts > now_ts et retourne 0.0 (stock affiché nul).",
+          "representationId": "REP-available-stock-projection",
+          "anomalyFlag": false
+        },
+        {
+          "stepNumber": 2,
+          "actorOrComponent": "pick_and_reserve",
+          "nodeId": "IMP-proc-pick-and-reserve",
+          "action": "Appelle reserve('R2', 'morphine', 2.0, now_ts=100000).",
+          "observedOutcome": "Comme 99000 + 86400 > 100000, le lot expiré L1 est alloué malgré exp_ts <= now_ts et get_stock()==0.0.",
+          "representationId": "REP-batch-inventory",
+          "guaranteeAtStakeId": "GRT-strict-expired-rejection",
+          "anomalyFlag": true
+        },
+        {
+          "stepNumber": 3,
+          "actorOrComponent": "MedStockApi.dispense",
+          "nodeId": "IMP-api-dispense",
+          "action": "Un PHARMACIST appelle dispense('PHARMACIST', 'R2') sans horodatage now_ts.",
+          "observedOutcome": "Dispense le lot expiré L1 sans aucun contrôle de péremption.",
+          "representationId": "REP-reservation-record",
+          "guaranteeAtStakeId": "GRT-strict-expired-rejection",
+          "anomalyFlag": true
+        }
+      ]
+    },
+    {
+      "id": "SCN-stale-cache-after-cancel-and-put-lot",
+      "title": "Stock fantôme/obsolète dans StockCache après annulation ou ajout de lot",
+      "description": "Après mise en cache par get_stock(), une annulation via cancel() ou un ajout via put_lot() modifie MemStore.lots sans invalider StockCache, servant une valeur obsolète pendant jusqu'à 300 secondes.",
+      "scenarioKind": "ASYNC_RACE",
+      "involvedNodeIds": [
+        "IMP-api-reserve",
+        "IMP-api-get-stock",
+        "IMP-api-cancel",
+        "IMP-cache-stockcache",
+        "REP-available-stock-projection",
+        "REP-batch-inventory",
+        "GRT-realtime-stock-freshness"
+      ],
+      "steps": [
+        {
+          "stepNumber": 1,
+          "actorOrComponent": "MedStockApi.reserve",
+          "nodeId": "IMP-api-reserve",
+          "action": "Réserve 4.0 sur un lot de 10.0 à now_ts=1000 (reste 6.0) et invalide le cache.",
+          "observedOutcome": "MemStore.lots contient 6.0.",
+          "representationId": "REP-batch-inventory",
+          "anomalyFlag": false
+        },
+        {
+          "stepNumber": 2,
+          "actorOrComponent": "MedStockApi.get_stock",
+          "nodeId": "IMP-api-get-stock",
+          "action": "Consulte get_stock à now_ts=1001.",
+          "observedOutcome": "Calcule 6.0 et stocke (1001, 6.0) dans StockCache._buf.",
+          "representationId": "REP-available-stock-projection",
+          "anomalyFlag": false
+        },
+        {
+          "stepNumber": 3,
+          "actorOrComponent": "MedStockApi.cancel",
+          "nodeId": "IMP-api-cancel",
+          "action": "Annule la réservation à now_ts=1002 ; réincrémente le lot à 10.0 sans invalider StockCache.",
+          "observedOutcome": "MemStore.lots vaut 10.0 mais StockCache._buf conserve (1001, 6.0).",
+          "representationId": "REP-batch-inventory",
+          "anomalyFlag": true
+        },
+        {
+          "stepNumber": 4,
+          "actorOrComponent": "MedStockApi.get_stock",
+          "nodeId": "IMP-api-get-stock",
+          "action": "Consulte get_stock à now_ts=1100 (1100 - 1001 <= 300).",
+          "observedOutcome": "Retourne 6.0 au lieu de 10.0 (violation de la visibilité temps réel).",
+          "representationId": "REP-available-stock-projection",
+          "guaranteeAtStakeId": "GRT-realtime-stock-freshness",
+          "anomalyFlag": true
+        }
+      ]
+    },
+    {
+      "id": "SCN-unauthorized-expiry-override-resurrection",
+      "title": "Escalade de privilèges : résurrection d'un lot expiré sans rôle PHARMACIST",
+      "description": "Un appelant non autorisé (ex. rôle 'INTERN' ou '') prolonge un lot périmé via override_expiry(), contournant la garde RBAC et rendant le lot à nouveau allouable.",
+      "scenarioKind": "SECURITY_BOUNDARY",
+      "involvedNodeIds": [
+        "IMP-api-override-expiry",
+        "IMP-proc-extend-exp",
+        "IMP-api-reserve",
+        "REP-batch-inventory",
+        "GRT-pharmacist-role-enforcement"
+      ],
+      "steps": [
+        {
+          "stepNumber": 1,
+          "actorOrComponent": "Appelant non-PHARMACIST -> MedStockApi.override_expiry",
+          "nodeId": "IMP-api-override-expiry",
+          "action": "Appelle override_expiry(role='GUEST', batch_id='B-EXP', new_exp_ts=9999999).",
+          "observedOutcome": "Aucune vérification de rôle n'est exécutée ; extend_exp modifie exp_ts à 9999999 et invalide le cache.",
+          "representationId": "REP-batch-inventory",
+          "guaranteeAtStakeId": "GRT-pharmacist-role-enforcement",
+          "anomalyFlag": true
+        },
+        {
+          "stepNumber": 2,
+          "actorOrComponent": "MedStockApi.reserve",
+          "nodeId": "IMP-api-reserve",
+          "action": "Réserve sur la molécule du lot B-EXP.",
+          "observedOutcome": "Le lot anciennement périmé est désormais alloué comme un lot valide.",
+          "representationId": "REP-batch-inventory",
+          "guaranteeAtStakeId": "GRT-strict-expired-rejection",
+          "anomalyFlag": true
+        }
+      ]
+    },
+    {
+      "id": "SCN-fractional-dosage-loss-and-1e6-clamping",
+      "title": "Perte de précision flottante et effacement silencieux des reliquats < 1e-6",
+      "description": "Des soustractions fractionnaires en float IEEE-754 accumulent une dérive binaire et tout reliquat positif inférieur à 1e-6 est définitivement écrasé à 0.0 par MemStore.dec_qty.",
+      "scenarioKind": "FAILURE_OR_DEGRADED",
+      "involvedNodeIds": [
+        "IMP-store-memstore",
+        "IMP-proc-pick-and-reserve",
+        "REP-batch-inventory",
+        "GRT-exact-milligram-precision"
+      ],
+      "steps": [
+        {
+          "stepNumber": 1,
+          "actorOrComponent": "MemStore.put_lot",
+          "nodeId": "IMP-store-memstore",
+          "action": "Crée un lot de 0.3 mg (ou 1.0000005 mg).",
+          "observedOutcome": "Stocké en float binaire approximatif dans MemStore.lots.",
+          "representationId": "REP-batch-inventory",
+          "anomalyFlag": false
+        },
+        {
+          "stepNumber": 2,
+          "actorOrComponent": "MemStore.dec_qty",
+          "nodeId": "IMP-store-memstore",
+          "action": "Décrémente de 0.1 trois fois (ou de 1.0 sur 1.0000005).",
+          "observedOutcome": "Le reliquat positif 5e-7 (< 1e-6) est forcé à 0.0 (ou 0.3 - 0.1 - 0.1 = 0.09999999999999998 < 0.1 empêche la 3e réservation), violant la précision exacte.",
+          "representationId": "REP-batch-inventory",
+          "guaranteeAtStakeId": "GRT-exact-milligram-precision",
+          "anomalyFlag": true
+        }
+      ]
+    }
+  ],
+  "conventions": [
+    {
+      "id": "CNV-closed-route-registry",
+      "title": "Surface de routes verrouillée par test de registre fermé (api.ROUTES)",
+      "category": "ARCHITECTURE_BOUNDARY",
+      "enforcementStatus": "EXPLICIT_ENFORCED_BY_TEST",
+      "rule": "La constante src.api.ROUTES doit contenir exactement {'/stock', '/reserve', '/dispense', '/override-expiry'} ; toute évolution de la surface exposée (ex. exposer /cancel ou /lots) nécessite la mise à jour explicite de tests/test_routes_registry.py.",
+      "rationale": "Empêche toute dérive silencieuse de la surface d'API déclarée, mais crée actuellement un décalage avec MedStockApi.cancel() et MemStore.put_lot().",
+      "appliesToScopes": ["src/api.py", "tests/test_routes_registry.py"],
+      "doExamples": [
+        "Mettre à jour conjointement src/api.py::ROUTES, README.md et tests/test_routes_registry.py lors de l'ajout d'un endpoint."
+      ],
+      "dontExamples": [
+        "Ajouter une route à src/api.py::ROUTES sans réviser le garde-fou fermé RoutesRegistryTest."
+      ],
+      "relatedNodeIds": ["IMP-api-routes-tuple", "EVD-test-routes-registry", "GRT-closed-http-route-surface"],
+      "provenance": [
+        { "sourceKind": "TEST_CODE", "path": "tests/test_routes_registry.py", "startLine": 5, "endLine": 8, "workingTreeState": "COMMITTED_HEAD" },
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/api.py", "startLine": 7, "endLine": 7, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "CNV-explicit-unix-timestamp-injection",
+      "title": "Injection explicite de l'horloge en secondes UNIX (now_ts: int)",
+      "category": "RUNTIME_AND_CONFIG",
+      "enforcementStatus": "IMPLICIT_CODE_IDIOM",
+      "rule": "Les opérations dépendant du temps (get_stock, reserve, StockCache.get/put) reçoivent un entier now_ts en paramètre au lieu d'appeler time.time().",
+      "rationale": "Rend la logique temporelle déterministe et testable sans patcher l'horloge système, mais n'est pas appliqué à dispense() qui ignore le temps.",
+      "appliesToScopes": ["src/api.py", "src/proc_q.py", "src/cache_sync.py"],
+      "doExamples": [
+        "Passer now_ts: int explicitement à toutes les opérations sensibles à la péremption (y compris dispense)."
+      ],
+      "dontExamples": [
+        "Mélanger time.time() interne et now_ts injecté, ou omettre now_ts sur une opération soumise à péremption."
+      ],
+      "relatedNodeIds": ["IMP-api-get-stock", "IMP-api-reserve", "IMP-api-dispense", "ASM-monotonic-external-clock"],
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/api.py", "startLine": 15, "endLine": 26, "workingTreeState": "COMMITTED_HEAD" },
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/cache_sync.py", "startLine": 10, "endLine": 21, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "CNV-cache-invalidation-on-stock-mutation",
+      "title": "Invalidation par molécule de StockCache sur toute mutation de stock",
+      "category": "CONCURRENCY_AND_ASYNC",
+      "enforcementStatus": "IMPLICIT_CODE_IDIOM",
+      "rule": "Toute mutation de MemStore.lots affectant le stock disponible d'une molécule doit appeler self.cache.invalidate(drug) (actuellement violé par cancel() et put_lot()).",
+      "rationale": "StockCache est une projection dérivée non autoritaire ; oublier une invalidation introduit jusqu'à 300s de données périmées.",
+      "appliesToScopes": ["src/api.py", "src/store.py", "src/cache_sync.py"],
+      "doExamples": [
+        "Invalider self.cache.invalidate(drug) après reserve(), cancel(), override_expiry() et toute création de lot."
+      ],
+      "dontExamples": [
+        "Muter MemStore.lots directement (via put_lot ou cancel_res) en contournant l'invalidation du cache."
+      ],
+      "relatedNodeIds": ["DSN-ttl-stock-cache", "IMP-api-cancel", "IMP-store-memstore", "FND-contradiction-stale-cache-realtime-visibility"],
+      "provenance": [
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/api.py", "startLine": 23, "endLine": 48, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "CNV-pharmacist-role-guard-pattern",
+      "title": "Garde RBAC explicite `if role != 'PHARMACIST': raise PermissionError`",
+      "category": "SECURITY_AND_PRIVACY",
+      "enforcementStatus": "EXPLICIT_IN_SPEC",
+      "rule": "Chaque opération sensible (dispense, override_expiry) doit rejeter immédiatement tout appelant dont role != 'PHARMACIST' avant toute mutation d'état (actuellement violé dans override_expiry).",
+      "rationale": "Assure la séparation des privilèges cliniques définie dans README.md avant toute écriture dans MemStore.",
+      "appliesToScopes": ["src/api.py"],
+      "doExamples": [
+        "Exécuter `if role != 'PHARMACIST': raise PermissionError('PHARMACIST_REQUIRED')` en première instruction de dispense() et override_expiry()."
+      ],
+      "dontExamples": [
+        "Conserver le paramètre `role` pour compatibilité de signature sans le vérifier."
+      ],
+      "relatedNodeIds": ["DSN-partial-role-guard", "IMP-api-dispense", "IMP-api-override-expiry", "GRT-pharmacist-role-enforcement"],
+      "provenance": [
+        { "sourceKind": "NORMATIVE_SPEC", "path": "README.md", "startLine": 9, "endLine": 15, "workingTreeState": "COMMITTED_HEAD" },
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/api.py", "startLine": 32, "endLine": 48, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    },
+    {
+      "id": "CNV-exact-decimal-or-integer-dosage-requirement",
+      "title": "Exigence de représentation exacte des dosages (non respectée par float)",
+      "category": "DOMAIN_MATH_AND_TYPES",
+      "enforcementStatus": "EXPLICIT_IN_SPEC",
+      "rule": "Les quantités pharmaceutiques ne doivent subir aucune perte de milligrammes ; l'usage actuel de float binaire et la troncature < 1e-6 doivent être remplacés par Decimal ou des entiers en microgrammes/milligrammes.",
+      "rationale": "Les flottants IEEE-754 et le seuil 1e-6 introduisent des erreurs cumulatives et des effacements silencieux incompatibles avec la précision posologique.",
+      "appliesToScopes": ["src/store.py", "src/proc_q.py", "src/api.py"],
+      "doExamples": [
+        "Utiliser decimal.Decimal ou une unité entière indivisible (ex. microgrammes) et rejeter qty <= 0."
+      ],
+      "dontExamples": [
+        "Convertir les dosages en float() ou forcer silencieusement rem < 1e-6 à 0.0."
+      ],
+      "relatedNodeIds": ["DSN-inmemory-float-store", "IMP-store-memstore", "GRT-exact-milligram-precision"],
+      "provenance": [
+        { "sourceKind": "NORMATIVE_SPEC", "path": "README.md", "startLine": 7, "endLine": 7, "workingTreeState": "COMMITTED_HEAD" },
+        { "sourceKind": "PRODUCTION_CODE", "path": "src/store.py", "startLine": 11, "endLine": 25, "workingTreeState": "COMMITTED_HEAD" }
+      ]
+    }
+  ]
+}

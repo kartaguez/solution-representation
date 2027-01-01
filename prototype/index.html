@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SRM v1.2 — Navigateur Expérimental de Solution</title>
+  <link rel="stylesheet" href="src/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="topbar-row">
+        <div class="title-block">
+          <div id="meta-badges"></div>
+          <h1 id="solution-title">Chargement du modèle SRM...</h1>
+          <p id="solution-summary"></p>
+        </div>
+        <div class="controls-row">
+          <input id="global-search" class="search-input" type="search" placeholder="Rechercher un nœud, code, garantie..." />
+          <select id="dataset-select" aria-label="Source du modèle">
+            <option value="../analyses/pocoma/model/pocoma-solution-model.json">Modèle chargé : POCOMA (SRM v1.2)</option>
+            <option value="src/demoFixture.json">Modèle témoin : ClinicalRx (Hors POCOMA)</option>
+          </select>
+          <label class="btn" style="display:inline-flex;align-items:center;gap:6px;">
+            Importer JSON
+            <input id="file-upload" type="file" accept=".json,application/json" style="display:none;" />
+          </label>
+        </div>
+      </div>
+
+      <div id="search-results" class="search-dropdown hidden"></div>
+
+      <nav class="tabs" id="main-nav">
+        <button class="btn active" data-view="explorer">1. Exploration Multi-Entrées (Pourquoi / Propriétés / Preuves)</button>
+        <button class="btn" data-view="radar">2. Radar Épistémique (Inconnues, Contradictions &amp; Lacunes)</button>
+        <button class="btn" data-view="scenarios">3. Parcours Causaux &amp; Courses Asynchrones</button>
+        <button class="btn" data-view="blast">4. Simulateur d'Impact (Blast Radius)</button>
+        <button class="btn" data-view="representations">5. Chaînes de Représentation &amp; Autorité</button>
+      </nav>
+    </header>
+
+    <section class="kpi-strip" id="kpi-strip"></section>
+
+    <!-- VIEW 1: MULTI-ENTRY EXPLORER -->
+    <main id="view-explorer" class="explorer-grid">
+      <aside class="panel">
+        <div class="small muted" style="font-weight:600;text-transform:uppercase;margin-bottom:8px;">Point d'entrée de navigation</div>
+        <div class="controls-row" id="entry-buttons">
+          <button class="btn active" data-entry="L1_PURPOSE">Finalités</button>
+          <button class="btn" data-entry="L2_RESPONSIBILITY">Responsabilités</button>
+          <button class="btn" data-entry="L3_GUARANTEE">Garanties</button>
+          <button class="btn" data-entry="L5_DESIGN">Mécanismes</button>
+          <button class="btn" data-entry="L6_IMPLEMENTATION">Code / SQL</button>
+        </div>
+        <label id="l6-anchor-toggle-wrap" class="small muted hidden" style="display:flex;align-items:center;gap:6px;margin-top:8px;">
+          <input type="checkbox" id="l6-anchors-only" checked />
+          Afficher uniquement les ancres causales (<code>CAUSAL_ANCHOR</code>)
+        </label>
+        <div id="entry-list" class="entry-list"></div>
+      </aside>
+
+      <section class="panel" id="node-detail-panel">
+        <p class="muted">Sélectionnez un élément à gauche pour afficher sa téléologie, ses propriétés, ses preuves et son voisinage relationnel.</p>
+      </section>
+    </main>
+
+    <!-- VIEW 2: EPISTEMIC RADAR -->
+    <section id="view-radar" class="hidden radar-grid"></section>
+
+    <!-- VIEW 3: CAUSAL SCENARIOS -->
+    <section id="view-scenarios" class="hidden panel"></section>
+
+    <!-- VIEW 4: BLAST RADIUS -->
+    <section id="view-blast" class="hidden panel"></section>
+
+    <!-- VIEW 5: REPRESENTATIONS -->
+    <section id="view-representations" class="hidden panel"></section>
+  </div>
+
+  <script type="module" src="src/app.js"></script>
+</body>
+</html>

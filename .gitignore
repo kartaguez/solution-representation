@@ -1,0 +1,8 @@
+# Dependencies & build caches
+mcp/node_modules/
+**/__pycache__/
+*.pyc
+.DS_Store
+
+# Heavy temporary POCOMA A/B clone sandboxes (diffs exported under experiments/ab-task-b/patches/)
+experiments/ab-task-b/sandboxes/
